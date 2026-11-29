@@ -3,15 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_database_provider.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
 const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kUnreadIconBg = Color(0xFFF2ECFA);
-const Color _kReadIconBg = Color(0xFFF5F3F7);
-const Color _kUnreadBorder = Color(0xFFE2D6F0);
-const Color _kReadBorder = Color(0xFFEEE9F3);
 
 TextStyle _thai(double size, FontWeight weight, Color color,
         {double height = 1.4}) =>
@@ -110,7 +104,7 @@ class _NotifScreenState extends State<NotifScreen> {
       SnackBar(
         content: Text(
           'ทำเครื่องหมายอ่านแล้วทั้งหมด',
-          style: _thai(13, FontWeight.w400, Colors.white),
+          style: _thai(13, FontWeight.w400, context.onBrand),
         ),
         backgroundColor: _kPrimary,
       ),
@@ -123,15 +117,16 @@ class _NotifScreenState extends State<NotifScreen> {
     final visible = _filteredMessages;
 
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.cardBg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         toolbarHeight: 50,
         centerTitle: true,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        systemOverlayStyle:
+            context.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         leadingWidth: 64,
         leading: Align(
           alignment: Alignment.centerLeft,
@@ -151,7 +146,7 @@ class _NotifScreenState extends State<NotifScreen> {
             ),
           ),
         ),
-        title: Text('ข้อความ', style: _thai(21, FontWeight.w600, _kInk)),
+        title: Text('ข้อความ', style: _thai(21, FontWeight.w600, context.ink)),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -186,7 +181,7 @@ class _NotifScreenState extends State<NotifScreen> {
                 children: [
                   Text(
                     'ข้อความล่าสุด',
-                    style: _thai(17, FontWeight.w600, _kInk),
+                    style: _thai(17, FontWeight.w600, context.ink),
                   ),
                   Text(
                     _unreadCount > 0
@@ -261,7 +256,7 @@ class _FilterTabs extends StatelessWidget {
       height: 46,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Row(
@@ -284,7 +279,7 @@ class _FilterTabs extends StatelessWidget {
                     style: _thai(
                       12,
                       i == selectedIndex ? FontWeight.w600 : FontWeight.w500,
-                      i == selectedIndex ? Colors.white : _kMuted,
+                      i == selectedIndex ? context.onBrand : context.muted,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -313,7 +308,7 @@ class _MessageCard extends StatelessWidget {
     final unread = message.unread;
 
     return Material(
-      color: Colors.white,
+      color: context.cardBg,
       borderRadius: BorderRadius.circular(17),
       child: InkWell(
         onTap: onTap,
@@ -323,7 +318,7 @@ class _MessageCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(17),
             border: Border.all(
-              color: unread ? _kUnreadBorder : _kReadBorder,
+              color: context.line,
               width: 1,
             ),
           ),
@@ -336,13 +331,13 @@ class _MessageCard extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: unread ? _kUnreadIconBg : _kReadIconBg,
+                    color: context.softSurface,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     message.icon,
                     size: 20,
-                    color: unread ? _kPrimary : _kMuted,
+                    color: unread ? _kPrimary : context.muted,
                   ),
                 ),
               ),
@@ -356,7 +351,7 @@ class _MessageCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             message.sender,
-                            style: _thai(10, FontWeight.w500, _kMuted),
+                            style: _thai(10, FontWeight.w500, context.muted),
                           ),
                         ),
                         if (unread)
@@ -376,18 +371,18 @@ class _MessageCard extends StatelessWidget {
                       style: _thai(
                         14,
                         unread ? FontWeight.w600 : FontWeight.w500,
-                        _kInk,
+                        context.ink,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       message.preview,
-                      style: _thai(11.5, FontWeight.w400, _kMuted, height: 1.4),
+                      style: _thai(11.5, FontWeight.w400, context.muted, height: 1.4),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       message.time,
-                      style: _thai(9.5, FontWeight.w400, _kMuted),
+                      style: _thai(9.5, FontWeight.w400, context.muted),
                     ),
                   ],
                 ),

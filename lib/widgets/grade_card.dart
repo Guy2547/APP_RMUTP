@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_palette.dart';
 import '../models/grade.dart';
 
 class GradeRow extends StatelessWidget {
@@ -19,7 +20,7 @@ class GradeRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(subject, style: AppText.kanit(fontSize: 13)),
+        Text(subject, style: AppText.kanit(fontSize: 13, color: context.ink)),
         Text(
           grade,
           style: AppText.kanit(
@@ -59,11 +60,11 @@ class TeacherGradeRow extends StatelessWidget {
             children: [
               Text(
                 '${row.id} ${row.name}',
-                style: AppText.kanit(fontSize: 14, fontWeight: FontWeight.w600, color: kDark),
+                style: AppText.kanit(fontSize: 14, fontWeight: FontWeight.w600, color: context.ink),
               ),
               Text(
                 'รวม ${row.total}/100',
-                style: AppText.kanit(fontSize: 12, color: Colors.grey.shade600),
+                style: AppText.kanit(fontSize: 12, color: context.muted),
               ),
             ],
           ),
@@ -71,15 +72,15 @@ class TeacherGradeRow extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _inputField('กลางภาค/30', row.midterm, onMidtermChanged, 30),
+                child: _inputField(context, 'กลางภาค/30', row.midterm, onMidtermChanged, 30),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _inputField('ปลายภาค/40', row.finalExam, onFinalChanged, 40),
+                child: _inputField(context, 'ปลายภาค/40', row.finalExam, onFinalChanged, 40),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _inputField('เก็บ/30', row.coursework, onCourseworkChanged, 30),
+                child: _inputField(context, 'เก็บ/30', row.coursework, onCourseworkChanged, 30),
               ),
             ],
           ),
@@ -119,13 +120,19 @@ class TeacherGradeRow extends StatelessWidget {
     );
   }
 
-  Widget _inputField(String label, int value, ValueChanged<int> onChanged, int max) {
+  Widget _inputField(
+    BuildContext context,
+    String label,
+    int value,
+    ValueChanged<int> onChanged,
+    int max,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: AppText.kanit(fontSize: 10, color: Colors.grey.shade500),
+          style: AppText.kanit(fontSize: 10, color: context.muted),
         ),
         const SizedBox(height: 4),
         SizedBox(
@@ -137,16 +144,20 @@ class TeacherGradeRow extends StatelessWidget {
             decoration: InputDecoration(
               counterText: '',
               contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              fillColor: context.cardBg,
+              filled: true,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: kBorderLight),
+                borderSide: BorderSide(color: context.line),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: kMid, width: 2),
+                borderSide: BorderSide(color: context.brand, width: 2),
               ),
             ),
-            style: AppText.kanit(fontSize: 12, fontWeight: FontWeight.w600),
+            cursorColor: context.brand,
+            style: AppText.kanit(
+                fontSize: 12, fontWeight: FontWeight.w600, color: context.ink),
             onChanged: (val) {
               final parsed = int.tryParse(val) ?? 0;
               onChanged(parsed.clamp(0, max));

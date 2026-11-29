@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'app_palette.dart';
 
 const Color kDark = Color(0xFF420671);
 const Color kMain = Color(0xFF4D287B);
@@ -9,6 +10,13 @@ const Color kGold = Color(0xFFF6DC04);
 const Color kCream = Color(0xFFF7E7BB);
 const Color kBg = Color(0xFFF5F3FA);
 const Color kBorderLight = Color(0xFFCBB9E6);
+
+// ---------- สีสำหรับธีมมืด (ดำสนิทแบบ Facebook Marketplace) ----------
+const Color kDarkBg = Color(0xFF000000);      // พื้นจอธีมมืด — ดำสนิท
+const Color kDarkSurface = Color(0xFF121212); // พื้นผิว (card, sheet) ธีมมืด — ดำเทาเข้ม
+const Color kDarkInk = Color(0xFFFFFFFF);     // ข้อความหลักบนพื้นมืด — ขาวสนิท
+const Color kDarkMuted = Color(0xFFB0B0B0);   // ข้อความรองบนพื้นมืด — เทาอ่อน
+const Color kDarkBorder = Color(0xFF333333);  // เส้นขอบธีมมืด — ดำเทา
 
 class AppColors {
   static const dark = kDark;
@@ -54,8 +62,8 @@ class PrimaryButton extends StatelessWidget {
     return ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: backgroundColor ?? kDark,
-        foregroundColor: foregroundColor ?? Colors.white,
+        backgroundColor: backgroundColor ?? context.scheme.primary,
+        foregroundColor: foregroundColor ?? context.onBrand,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(vertical: 12),
         textStyle: AppText.kanit(fontSize: 14, fontWeight: FontWeight.w700),
@@ -68,24 +76,25 @@ class PrimaryButton extends StatelessWidget {
 class GhostButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
-  final Color borderColor;
-  final Color textColor;
+  final Color? borderColor;
+  final Color? textColor;
 
   const GhostButton({
     super.key,
     required this.text,
     required this.onPressed,
-    this.borderColor = kMid,
-    this.textColor = kMid,
+    this.borderColor,
+    this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = textColor ?? context.brand;
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        side: BorderSide(color: borderColor),
-        foregroundColor: textColor,
+        side: BorderSide(color: borderColor ?? color),
+        foregroundColor: color,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(vertical: 12),
         textStyle: AppText.kanit(fontSize: 14, fontWeight: FontWeight.w700),
@@ -116,16 +125,18 @@ class AppCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? Colors.white,
+        color: color ?? context.cardBg,
         borderRadius: BorderRadius.circular(radius),
         border: border,
-        boxShadow: [
-          BoxShadow(
-            color: kDark.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: context.isDark
+            ? null
+            : [
+              BoxShadow(
+                color: kDark.withValues(alpha: 0.08),
+                blurRadius: 18,
+                offset: const Offset(0, 4),
+              ),
+            ],
       ),
       child: child,
     );
@@ -134,28 +145,33 @@ class AppCard extends StatelessWidget {
 
 class ChipTag extends StatelessWidget {
   final String label;
-  final Color backgroundColor;
-  final Color textColor;
+  final Color? backgroundColor;
+  final Color? textColor;
 
   const ChipTag({
     super.key,
     required this.label,
-    this.backgroundColor = Colors.white,
-    this.textColor = kMid,
+    this.backgroundColor,
+    this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bg = backgroundColor ?? context.cardBg;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: bg,
         borderRadius: BorderRadius.circular(20),
-        border: backgroundColor == Colors.white ? Border.all(color: kBorderLight) : null,
+        border: backgroundColor == null ? Border.all(color: context.line) : null,
       ),
       child: Text(
         label,
-        style: AppText.kanit(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+        style: AppText.kanit(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: textColor ?? context.ink,
+        ),
       ),
     );
   }
@@ -167,6 +183,95 @@ class BottomNavItem {
   final IconData icon;
 
   BottomNavItem({required this.route, required this.label, required this.icon});
+}
+
+/// รวบรวม ThemeData ทั้งสองโหมดสำหรับส่งให้ MaterialApp
+class AppThemes {
+  /// ธีมสว่าง (เริ่มต้นของแอป)
+  static ThemeData get lightTheme {
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: kDark,
+        primary: kDark,
+        secondary: kMain,
+        surface: kBg,
+        brightness: Brightness.light,
+      ),
+      textTheme: GoogleFonts.kanitTextTheme(),
+      scaffoldBackgroundColor: kBg,
+      cardColor: Colors.white,
+      dividerColor: kBorderLight,
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: kDark,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: kBorderLight),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: kMid, width: 2),
+        ),
+        labelStyle: const TextStyle(color: kDark, fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+    );
+  }
+
+  /// ธีมมืด
+  static ThemeData get darkTheme {
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: kDark,
+        // ปล่อยให้ Material สร้างโทนสีม่วงที่สว่างพออ่านบนพื้นดำ
+        surface: kDarkSurface,
+        brightness: Brightness.dark,
+      ),
+      textTheme: GoogleFonts.kanitTextTheme().apply(
+        bodyColor: kDarkInk,
+        displayColor: kDarkInk,
+      ),
+      scaffoldBackgroundColor: kDarkBg,
+      cardColor: kDarkSurface,
+      dividerColor: kDarkBorder,
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: kDark,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: kDarkSurface,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: kDarkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: kMid, width: 2),
+        ),
+        labelStyle: TextStyle(color: kDarkInk, fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+    );
+  }
 }
 
 class AppToast extends StatelessWidget {
@@ -190,12 +295,13 @@ class AppToast extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF1C0530),
+            color: context.isDark ? kDarkSurface : const Color(0xFF1C0530),
             borderRadius: BorderRadius.circular(24),
+            border: context.isDark ? Border.all(color: context.line) : null,
           ),
           child: Text(
             message,
-            style: AppText.kanit(fontSize: 13, color: Colors.white),
+            style: AppText.kanit(fontSize: 13, color: context.ink),
           ),
         ),
       ),

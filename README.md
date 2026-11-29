@@ -91,6 +91,7 @@ flutter build web
 | การทดสอบ | ผล |
 |-----------|-----|
 | `flutter analyze` | ✅ ผ่าน (ไม่มี error, ไม่มี warning เหลือแค่ info ที่ไม่บล็อก build) |
+| `flutter test` | ✅ ผ่าน **98 tests** (รวมเทส theme ทุกหน้า) |
 | `flutter build web` | ✅ สำเร็จ สร้างไฟล์ที่ `build/web` แล้ว |
 | `flutter run -d edge` | ✅ รันบน Edge browser สำเร็จ แอปเปิดหน้า login ใช้งานได้ |
 
@@ -264,7 +265,58 @@ flutter build web
 - `flutter test --reporter compact` → **63 tests passed**
 - Commit `e2802a5` ถูก push ขึ้น `master` แล้ว (รอบนี้เขียน README เพิ่มและ push อีกครั้ง)
 
+## 🆕 รอบ work ล่าสุด: Dark Mode ดำสนิททุกหน้า + Security 2–4 + Checklist PDF
+
+### สิ่งที่ทำเพิ่ม
+
+**1) ระบบ Theme สว่าง / มืด / ตามระบบ (ใหม่ทั้งระบบ)**
+- เพิ่ม `shared_preferences: ^2.3.3` ใน `pubspec.yaml` ใช้เก็บค่าธีมในเครื่อง (ไม่ซิงก์กับ DB)
+- ไฟล์ใหม่ `lib/providers/theme_provider.dart` — `ThemeMode.system/light/dark`, key `app_theme_mode`, default `system`, โหลดตอนเปิดแอปแล้ว `notifyListeners()`
+- `lib/main.dart` — เพิ่ม `ThemeProvider` ใน `MultiProvider` และส่ง `themeMode`, `theme: AppThemes.lightTheme`, `darkTheme: AppThemes.darkTheme` ให้ `MaterialApp`
+- `lib/screens/appearance_screen.dart` — เขียนใหม่ให้เลือก 3 โหมดและใช้สีจาก `Theme.of(context)`
+- `lib/widgets/app_theme.dart` — แยก `AppThemes.lightTheme` / `AppThemes.darkTheme`
+  - **โหมดมืดใช้ดำสนิทแบบ Facebook Marketplace**: `kDarkBg = #000000`, `kDarkSurface = #121212`, ข้อความ `#FFFFFF` / `#B0B0B0`, เส้นขอบ `#333333`
+  - สีแบรนด์ม่วงยังอยู่ (`kDark = #420671`) แต่โทน Primary ในโหมดมืดปล่อยให้ Material สร้างโทนสว่างเพื่ออ่านบนพื้นดำได้
+- ไฟล์ใหม่ `lib/widgets/app_palette.dart` — extension `AppPalette` บน `BuildContext` รวม getter `appBg`, `cardBg`, `ink`, `muted`, `line`, `softSurface`, `brand`, `onBrand`, `isDark` ใช้แทนสี `const` เดิม
+- **แปลงทุกหน้า (24 หน้า) และ shared widget ให้ theme-aware**: `AppCard`, `PrimaryButton`, `GhostButton`, `ChipTag`, `SubjectCard`, `GradeRow`, `TeacherGradeRow`, `RolePill`, `CustomBottomNav`, `AppToast` — ไม่มีพื้นขาวค้างในโหมดมืด
+
+**2) Security fixes ลำดับ 2–4 (ต่อจากรอบก่อน)**
+- SQL ทั้ง 2 ไฟล์ (`database/supabase_cloud/full_supabase_setup.sql`, `database/university_sql_server/01_standard_sql_setup.sql`): เพิ่มตาราง `password_reset_tokens` + `sp_request_password_reset` + `sp_reset_password`
+- `full_supabase_setup.sql`: เพิ่ม RLS, policy และ `GRANT EXECUTE` สำหรับ stored procedure ใหม่
+- `lib/services/database_service.dart`: ลบ `assigned_teacher_id = 'T-1024'` ที่ฝังไว้ใน `createServiceRequest()`; แทนที่ fallback GPA/หน่วยกิต/โปรไฟล์ปลอมด้วยค่าเป็นกลาง
+- `lib/providers/app_database_provider.dart`: ส่ง `teacherId: currentUser?.teacherId` จาก session จริง
+
+**3) เอกสาร**
+- สร้าง `DATABASE_CHECKLIST.pdf` (3 หน้า A4) สรุป 24 ตาราง, 6 view, RPC, trigger, bucket, security และช่องว่างที่ยังต้องทำ
+
+**4) เทสใหม่**
+- `test/unit/theme_provider_test.dart` — ค่าเริ่มต้น, เปลี่ยนโหมด, บันทึก/โหลดจาก SharedPreferences, แจ้ง listener
+- `test/widget/appearance_screen_test.dart` — เลือก 3 โหมดแล้ว provider เปลี่ยนตาม
+- `test/widget/dark_every_screen_test.dart` — pump ครบ 24 หน้าภายใต้ `ThemeMode.dark` ตรวจว่าพื้นหลังและ AppBar เป็นสีมืด + เทสสลับโหมดแล้ว Theme ของแอปเปลี่ยนจริง
+- อัปเดต `test/smoke_test.dart` และ `test/integration/app_flow_test.dart` ให้มี `ThemeProvider`
+
+### ปัญหาที่พบ และวิธีแก้
+
+| ปัญหาที่เจอ | สาเหตุ | วิธีแก้ |
+|-------------|--------|--------|
+| เปลี่ยนเป็น "มืด" แล้วไม่มืดทุกหน้า | หลายหน้ายังใช้สี `const` ฝังไว้ (`Colors.white`, `_kBg`, `_kInk`, `_kMuted`, `kDark`, `kBorderLight`) | สร้าง `AppPalette` แล้วแทนที่ด้วย getter ที่อ่านจาก `Theme.of(context)` ครบทั้ง 24 หน้า + shared widget |
+| พื้นมืดยังออกม่วง/เทา ไม่ใช่ดำสนิท | `kDarkBg` เดิมเป็นโทนม่วงเข้ม | ตั้ง `kDarkBg = #000000`, `kDarkSurface = #121212`, `cardColor` ของ dark theme ชี้ที่ surface |
+| AppBar ของ `news_detail` / `requests` ยังสว่างในโหมดมืด | ใช้ `context.brand` เป็นพื้นหลัง และ dark primary ที่ Material สร้างให้เป็นม่วงอ่อน (`#DBB9F9`) | เปลี่ยนเป็น `context.cardBg` + `context.ink`; **เทส `dark_every_screen_test` เป็นตัวจับจุดนี้เอง** |
+| ข้อความ/ไอคอนขาวบนปุ่มสีแบรนด์อ่านแทบไม่เห็นในโหมดมืด | Primary ใน dark สว่างขึ้น แต่โค้ดยังใช้ `Colors.white` | เพิ่ม `context.onBrand` (เข้มในโหมดมืด / ขาวในโหมดสว่าง) แล้วใช้กับ Chip, ปุ่ม และข้อความบนการ์ดสีแบรนด์ |
+| `flutter analyze` ฟ้อง `Undefined name 'context'` ใน `grade_card.dart` | `_inputField()` เป็น method ที่ไม่ได้รับ `BuildContext` แต่ใช้ `context.muted/cardBg/brand` | เพิ่มพารามิเตอร์ `BuildContext context` และส่งตอนเรียกทั้ง 3 จุด |
+| `CustomBottomNav` หายจาก `courses_screen.dart` | เขียนไฟล์ใหม่แล้วลืม import | เติม `import '../widgets/custom_bottom_nav.dart'` กลับ |
+| `news_screen.dart` error `Expected to find ')'` | เขียนใหม่แล้วขาดวงเล็บปิดตอนปิด `AppCard` | เติม `)` ให้ครบ |
+| `ChipTag` / `PrimaryButton` ที่ประกาศซ้ำในแต่ละหน้ามี default `Colors.white` / `Colors.black` | default ตายตัวจะโผล่เป็นการ์ดขาวในโหมดมืด | เปลี่ยน field เป็น nullable แล้ว fallback หา `context.cardBg` / `context.ink` / `context.onBrand` ใน `build()` |
+| ไม่สามารถดูภาพที่ผู้ใช้แนบเพื่อเทียบสีได้ | โมเดลในเซสชันไม่รองรับ image input | ใช้คำอธิบายเป็นข้อความ + เขียน widget test ตรวจสีจริงแทนการเทียบด้วยตา |
+| SharedPreferences อาจปนกันระหว่างเทส | แต่ละเทสใช้ค่าที่เซ็ตจากเทสก่อนหน้า | `setMockInitialValues({})` ใน `setUp()` ของทุกไฟล์เทสที่เกี่ยวข้อง |
+
+### ผลการตรวจสอบ (รอบนี้)
+- `flutter analyze` → **No issues found!**
+- `flutter test` → **98 tests passed!**
+- `google_fonts` ยังล็อกที่ **8.2.1** (ห้าม upgrade เป็น 9.x)
+
 ## เอกสารอ้างอิง
 
 - `SESSION_SUMMARY.md` — บันทึกเซสชันแก้ไขก่อนหน้า (ปัญหา Gradle, java_home, google_fonts เวอร์ชัน ฯลฯ)
+- `DATABASE_CHECKLIST.pdf` — checklist โครงสร้างฐานข้อมูล 24 ตาราง / 6 view / RPC / trigger / bucket / security
 - `index.html` (ใน `C:\data\My data\dev\`) — ต้นฉบับ UI ที่พอร์ตมาสร้างแอปนี้

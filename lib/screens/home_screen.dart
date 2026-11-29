@@ -4,13 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../providers/role_provider.dart';
 import '../providers/app_database_provider.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kBg = Color(0xFFEDEDED);
 const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
 const Color _kOnPrimaryMuted = Color(0xFFE5D6F8);
-const Color _kChipBg = Color(0xFFF2ECFA);
 
 TextStyle _thai(double size, FontWeight weight, Color color) => GoogleFonts.notoSansThai(
       fontSize: size,
@@ -44,19 +41,19 @@ class _Shortcut {
   });
 }
 
-const List<_Shortcut> _shortcuts = [
+List<_Shortcut> _shortcuts(BuildContext context) => [
   _Shortcut('ผลการเรียน', '/grades', Icons.fact_check_outlined, Color(0xFF1F3A5F)),
   _Shortcut('ตารางเรียน', '/timetable', Icons.calendar_month_outlined, Color(0xFF2C3E50)),
   _Shortcut('ตารางสอบ', '/exam-schedule', Icons.school_outlined, Color(0xFF1B6B3A)),
   _Shortcut('ข้อความ', '/notif', Icons.mail, Color(0xFF2580C4), badge: 3),
-  _Shortcut('ทรานสคริปต์', '/transcript', Icons.description_outlined, Colors.white,
+  _Shortcut('ทรานสคริปต์', '/transcript', Icons.description_outlined, context.cardBg,
       iconBg: Color(0xFF3B2A8C)),
   _Shortcut('เช็คชื่อ', '/attendance', Icons.how_to_reg_outlined, Color(0xFF1E88E5),
-      iconBg: Color(0xFFFFFBD6)),
+      iconBg: context.softSurface),
 ];
 
-BoxDecoration _cardDecoration(double radius) => BoxDecoration(
-      color: Colors.white,
+BoxDecoration _cardDecoration(BuildContext context, double radius) => BoxDecoration(
+      color: context.cardBg,
       borderRadius: BorderRadius.circular(radius),
     );
 
@@ -68,7 +65,7 @@ class HomeScreen extends StatelessWidget {
     context.watch<RoleProvider>();
 
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       body: Column(
         children: [
           const _HomeHeader(),
@@ -82,7 +79,7 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     const _StudentCardShortcut(),
                     const SizedBox(height: 22),
-                    Text('บริการนักศึกษา', style: _thai(17, FontWeight.w600, _kInk)),
+                    Text('บริการนักศึกษา', style: _thai(17, FontWeight.w600, context.ink)),
                     const SizedBox(height: 16),
                     const _ServicesGrid(),
                     const SizedBox(height: 20),
@@ -90,7 +87,7 @@ class HomeScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text('วันนี้ของคุณ', style: _thai(17, FontWeight.w600, _kInk)),
+                        Text('วันนี้ของคุณ', style: _thai(17, FontWeight.w600, context.ink)),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => Navigator.pushNamed(context, '/timetable'),
@@ -119,7 +116,7 @@ class _HomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.white,
+      color: context.cardBg,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -131,11 +128,11 @@ class _HomeHeader extends StatelessWidget {
               const SizedBox(width: 9),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('STUDENT PORTAL', style: _inter(8, FontWeight.w600, _kMuted)),
+                child: Text('STUDENT PORTAL', style: _inter(8, FontWeight.w600, context.muted)),
               ),
               const Spacer(),
               Material(
-                color: const Color(0xFFF3EDFA),
+                color: context.softSurface,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -173,7 +170,7 @@ class _HomeHeader extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: _kPrimary,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 1.5),
+                            border: Border.all(color: context.cardBg, width: 1.5),
                           ),
                         ),
                       ),
@@ -202,7 +199,7 @@ class _StudentCardShortcut extends StatelessWidget {
     return Container(
       height: 142,
       decoration: BoxDecoration(
-        color: _kPrimary,
+        color: context.isDark ? context.cardBg : _kPrimary,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
@@ -248,10 +245,10 @@ class _StudentCardShortcut extends StatelessWidget {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.cardBg,
                     borderRadius: BorderRadius.circular(18),
                   ),
-                  child: const Icon(Icons.badge_outlined, size: 34, color: _kMuted),
+                  child: Icon(Icons.badge_outlined, size: 34, color: context.muted),
                 ),
               ),
             ],
@@ -269,13 +266,13 @@ class _ServicesGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        for (var r = 0; r < _shortcuts.length; r += 3) ...[
+        for (var r = 0; r < _shortcuts(context).length; r += 3) ...[
           if (r > 0) const SizedBox(height: 12),
           Row(
             children: [
               for (var c = 0; c < 3; c++) ...[
                 if (c > 0) const SizedBox(width: 12),
-                Expanded(child: _ServiceTile(item: _shortcuts[r + c])),
+                Expanded(child: _ServiceTile(item: _shortcuts(context)[r + c])),
               ],
             ],
           ),
@@ -294,7 +291,7 @@ class _ServiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 100,
-      decoration: _cardDecoration(17),
+      decoration: _cardDecoration(context, 17),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(17),
@@ -328,7 +325,7 @@ class _ServiceTile extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _thai(12, FontWeight.w500, _kInk),
+                  style: _thai(12, FontWeight.w500, context.ink),
                 ),
               ),
               if (item.badge > 0)
@@ -360,7 +357,7 @@ class _TodayClassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: _cardDecoration(18),
+      decoration: _cardDecoration(context, 18),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(18),
@@ -398,7 +395,7 @@ class _TodayClassCard extends StatelessWidget {
                                   const EdgeInsets.symmetric(horizontal: 15),
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: _kChipBg,
+                                color: context.softSurface,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text('กำลังเรียน',
@@ -408,11 +405,11 @@ class _TodayClassCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text('การเขียนโปรแกรมเชิงวัตถุ',
-                            style: _thai(14, FontWeight.w600, _kInk)),
+                            style: _thai(14, FontWeight.w600, context.ink)),
                         const SizedBox(height: 6),
                         Text(
                           'อาคาร 6 ห้อง 604 · อ.ดร. ธนกร วัฒนกุล',
-                          style: _thai(10, FontWeight.w400, _kMuted),
+                          style: _thai(10, FontWeight.w400, context.muted),
                         ),
                       ],
                     ),
@@ -434,7 +431,7 @@ class _AnnouncementCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 88,
-      decoration: _cardDecoration(18),
+      decoration: _cardDecoration(context, 18),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(18),
@@ -451,19 +448,19 @@ class _AnnouncementCard extends StatelessWidget {
               Positioned(
                 left: 48,
                 top: 14,
-                child: Text('ประกาศล่าสุด', style: _thai(10, FontWeight.w500, _kMuted)),
+                child: Text('ประกาศล่าสุด', style: _thai(10, FontWeight.w500, context.muted)),
               ),
               Positioned(
                 left: 48,
                 top: 34,
-                child: Text('เปิดรับสมัครทุนการศึกษา', style: _thai(14, FontWeight.w600, _kInk)),
+                child: Text('เปิดรับสมัครทุนการศึกษา', style: _thai(14, FontWeight.w600, context.ink)),
               ),
               Positioned(
                 left: 48,
                 top: 60,
                 child: Text(
                   'สมัครได้ถึงวันที่ 30 พฤศจิกายนนี้',
-                  style: _thai(10, FontWeight.w400, _kMuted),
+                  style: _thai(10, FontWeight.w400, context.muted),
                 ),
               ),
               const Positioned(

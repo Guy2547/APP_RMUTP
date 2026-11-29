@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_palette.dart';
 import '../widgets/custom_bottom_nav.dart';
 
 class NewsDetailScreen extends StatelessWidget {
@@ -10,8 +11,8 @@ class NewsDetailScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('รายละเอียดข่าว'),
-        backgroundColor: kDark,
-        foregroundColor: Colors.white,
+        backgroundColor: context.cardBg,
+        foregroundColor: context.ink,
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),
       ),
       body: SingleChildScrollView(
@@ -20,6 +21,7 @@ class NewsDetailScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AppCard(
+              color: context.cardBg,
               padding: EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,12 +49,12 @@ class NewsDetailScreen extends StatelessWidget {
                       children: [
                         Text(
                           'ทุนเรียนดีคณะวิศวฯ 5,000 บาท',
-                          style: AppText.kanit(fontSize: 18, fontWeight: FontWeight.w700, color: kDark),
+                          style: AppText.kanit(fontSize: 18, fontWeight: FontWeight.w700, color: context.ink),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'กองพัฒนานักศึกษา • ปิดรับ 30 ก.ย. 2569 • เหลือ 9 วัน',
-                          style: AppText.kanit(fontSize: 11, color: Colors.grey.shade500),
+                          style: AppText.kanit(fontSize: 11, color: context.muted),
                         ),
                         const SizedBox(height: 12),
                         ...[
@@ -64,11 +66,12 @@ class NewsDetailScreen extends StatelessWidget {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('• ', style: TextStyle(fontSize: 13, color: kMid)),
+                              Text('• ',
+                                  style: TextStyle(fontSize: 13, color: context.ink)),
                               Expanded(
                                 child: Text(
                                   item,
-                                  style: AppText.kanit(fontSize: 12, color: Colors.grey.shade700),
+                                  style: AppText.kanit(fontSize: 12, color: context.ink),
                                 ),
                               ),
                             ],
@@ -126,8 +129,8 @@ class PrimaryButton extends StatelessWidget {
     return ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: backgroundColor ?? kDark,
-        foregroundColor: foregroundColor ?? Colors.white,
+        backgroundColor: backgroundColor ?? context.brand,
+        foregroundColor: foregroundColor ?? context.onBrand,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(vertical: 10),
       ),
@@ -151,8 +154,8 @@ class GhostButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        side: const BorderSide(color: kMid),
-        foregroundColor: kMid,
+        side: BorderSide(color: context.line),
+        foregroundColor: context.ink,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(vertical: 10),
       ),
@@ -163,28 +166,32 @@ class GhostButton extends StatelessWidget {
 
 class ChipTag extends StatelessWidget {
   final String label;
-  final Color backgroundColor;
-  final Color textColor;
+  final Color? backgroundColor;
+  final Color? textColor;
 
   const ChipTag({
     super.key,
     required this.label,
-    this.backgroundColor = Colors.white,
-    this.textColor = kMid,
+    this.backgroundColor,
+    this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bg = backgroundColor ?? context.cardBg;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: bg,
         borderRadius: BorderRadius.circular(20),
-        border: backgroundColor == Colors.white ? Border.all(color: kBorderLight) : null,
+        border: backgroundColor == null || backgroundColor == Colors.white
+            ? Border.all(color: context.line)
+            : null,
       ),
       child: Text(
         label,
-        style: AppText.kanit(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+        style: AppText.kanit(fontSize: 11, fontWeight: FontWeight.w600,
+            color: textColor ?? context.ink),
       ),
     );
   }

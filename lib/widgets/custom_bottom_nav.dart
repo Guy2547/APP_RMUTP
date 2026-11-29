@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
+import 'app_palette.dart';
 
 final List<BottomNavItem> kBottomNavItems = [
   BottomNavItem(route: '/home', label: 'หน้าแรก', icon: Icons.home),
@@ -22,9 +23,9 @@ class CustomBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: kBorderLight)),
+      decoration: BoxDecoration(
+        color: context.cardBg,
+        border: Border(top: BorderSide(color: context.line)),
       ),
       child: SafeArea(
         top: false,
@@ -37,7 +38,9 @@ class CustomBottomNav extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
-                    color: active ? const Color(0xFFEFE7FB) : Colors.transparent,
+                    color: active
+                        ? context.brand.withValues(alpha: context.isDark ? 0.25 : 0.10)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
@@ -46,7 +49,7 @@ class CustomBottomNav extends StatelessWidget {
                       Icon(
                         item.icon,
                         size: 22,
-                        color: active ? kDark : const Color(0xFF9A93AD),
+                        color: active ? context.brand : context.muted,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -54,7 +57,7 @@ class CustomBottomNav extends StatelessWidget {
                         style: AppText.kanit(
                           fontSize: 11,
                           fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                          color: active ? kDark : const Color(0xFF9A93AD),
+                          color: active ? context.ink : context.muted,
                         ),
                       ),
                       if (active)

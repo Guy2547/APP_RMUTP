@@ -3,15 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_database_provider.dart';
-
-const Color _kBg = Color(0xFFF7F6FA);
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kChipBg = Color(0xFFF2ECFA);
-const Color _kConnector = Color(0xFFE5DCEC);
-const Color _kActiveCardBorder = Color(0xFFD7C3EC);
-const Color _kCardBorder = Color(0xFFEEE9F3);
+import '../widgets/app_palette.dart';
 
 TextStyle _thai(double size, FontWeight weight, Color color) =>
     GoogleFonts.notoSansThai(
@@ -132,7 +124,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
     final day = schedule[dayIndex];
 
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: _buildHeader(context, 'ตารางเรียน'),
       body: SafeArea(
         top: false,
@@ -147,11 +139,11 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 children: [
                   Text(
                     'ภาคเรียนที่ 1/2569',
-                    style: _thai(13, FontWeight.w500, _kMuted),
+                    style: _thai(13, FontWeight.w500, context.muted),
                   ),
                   Text(
                     'RMUTP',
-                    style: _inter(10, FontWeight.w600, _kPrimary),
+                    style: _inter(10, FontWeight.w600, context.brand),
                   ),
                 ],
               ),
@@ -179,11 +171,11 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 children: [
                   Text(
                     day.fullTh,
-                    style: _thai(18, FontWeight.w600, _kInk),
+                    style: _thai(18, FontWeight.w600, context.ink),
                   ),
                   Text(
                     '${day.classes.length} วิชา · ${day.totalHours} ชั่วโมง',
-                    style: _thai(11, FontWeight.w400, _kMuted),
+                    style: _thai(11, FontWeight.w400, context.muted),
                   ),
                 ],
               ),
@@ -196,21 +188,21 @@ class _TimetableScreenState extends State<TimetableScreen> {
                     horizontal: 20,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.cardBg,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: _kCardBorder, width: 1),
+                    border: Border.all(color: context.line, width: 1),
                   ),
                   child: Column(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.event_available_outlined,
                         size: 36,
-                        color: _kMuted,
+                        color: context.muted,
                       ),
                       const SizedBox(height: 10),
                       Text(
                         'ไม่มีตารางเรียนในวันนี้',
-                        style: _thai(14, FontWeight.w500, _kMuted),
+                        style: _thai(14, FontWeight.w500, context.muted),
                       ),
                     ],
                   ),
@@ -236,13 +228,15 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
 PreferredSizeWidget _buildHeader(BuildContext context, String title) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: context.cardBg,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: context.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -251,29 +245,33 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         child: InkWell(
           onTap: () => Navigator.pop(context),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: 28,
               height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+              child: CustomPaint(
+                painter: _BackChevronPainter(color: context.brand),
+              ),
             ),
           ),
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(21, FontWeight.w600, context.ink)),
   );
 }
 
 class _BackChevronPainter extends CustomPainter {
-  const _BackChevronPainter();
+  final Color color;
+
+  const _BackChevronPainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28, size.height / 28);
     final paint = Paint()
-      ..color = _kPrimary
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
@@ -287,7 +285,8 @@ class _BackChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _WeekdayPill extends StatelessWidget {
@@ -309,7 +308,7 @@ class _WeekdayPill extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         height: 64,
         decoration: BoxDecoration(
-          color: selected ? _kPrimary : Colors.white,
+          color: selected ? context.brand : context.cardBg,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -320,7 +319,7 @@ class _WeekdayPill extends StatelessWidget {
               style: _inter(
                 13,
                 FontWeight.w600,
-                selected ? Colors.white : _kMuted,
+                selected ? context.onBrand : context.muted,
               ),
             ),
             if (selected) ...[
@@ -328,8 +327,8 @@ class _WeekdayPill extends StatelessWidget {
               Container(
                 width: 4,
                 height: 4,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: context.onBrand,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -363,24 +362,24 @@ class _TimelineClassRow extends StatelessWidget {
             child: Column(
               children: [
                 if (!isFirst)
-                  Container(width: 2, height: 20, color: _kConnector)
+                  Container(width: 2, height: 20, color: context.line)
                 else
                   const SizedBox(height: 20),
                 Container(
                   width: 12,
                   height: 12,
                   decoration: BoxDecoration(
-                    color: isFirst ? _kPrimary : _kBg,
+                    color: isFirst ? context.brand : context.appBg,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: _kPrimary,
+                      color: context.brand,
                       width: 2,
                     ),
                   ),
                 ),
                 if (!isLast)
                   Expanded(
-                    child: Container(width: 2, color: _kConnector),
+                    child: Container(width: 2, color: context.line),
                   ),
               ],
             ),
@@ -392,10 +391,10 @@ class _TimelineClassRow extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(15, 13, 15, 15),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardBg,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: isFirst ? _kActiveCardBorder : _kCardBorder,
+                    color: context.line,
                     width: 1,
                   ),
                 ),
@@ -411,43 +410,43 @@ class _TimelineClassRow extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: _kChipBg,
+                            color: context.softSurface,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             slot.timeRange,
-                            style: _inter(11, FontWeight.w600, _kPrimary),
+                            style: _inter(11, FontWeight.w600, context.brand),
                           ),
                         ),
                         Text(
                           '${slot.hours} ชม.',
-                          style: _thai(10, FontWeight.w400, _kMuted),
+                          style: _thai(10, FontWeight.w400, context.muted),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Text(
                       slot.code,
-                      style: _inter(10, FontWeight.w500, _kMuted),
+                      style: _inter(10, FontWeight.w500, context.muted),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       slot.title,
-                      style: _thai(15, FontWeight.w600, _kInk),
+                      style: _thai(15, FontWeight.w600, context.ink),
                     ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.apartment_outlined,
                           size: 16,
-                          color: _kMuted,
+                          color: context.muted,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             slot.location,
-                            style: _thai(12, FontWeight.w400, _kMuted),
+                            style: _thai(12, FontWeight.w400, context.muted),
                           ),
                         ),
                       ],
@@ -455,16 +454,16 @@ class _TimelineClassRow extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.person_outline_rounded,
                           size: 16,
-                          color: _kMuted,
+                          color: context.muted,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             slot.instructor,
-                            style: _thai(12, FontWeight.w400, _kMuted),
+                            style: _thai(12, FontWeight.w400, context.muted),
                           ),
                         ),
                       ],

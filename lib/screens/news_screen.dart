@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/role_provider.dart';
 import '../providers/app_database_provider.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_palette.dart';
 import '../widgets/custom_bottom_nav.dart';
 
 class NewsScreen extends StatelessWidget {
@@ -12,14 +13,21 @@ class NewsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final role = context.watch<RoleProvider>().role;
     final db = context.watch<AppDatabaseProvider>();
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTeacher = role == AppRole.teacher;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('📢 ข่าว / ทุน / ฝึกงาน'),
-        backgroundColor: kDark,
-        foregroundColor: Colors.white,
-        leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -28,16 +36,36 @@ class NewsScreen extends StatelessWidget {
           children: [
             Row(
               children: [
-                ChipTag(label: 'ทั้งหมด', backgroundColor: kDark, textColor: Colors.white),
+                ChipTag(
+                  label: 'ทั้งหมด',
+                  backgroundColor: scheme.primary,
+                  textColor: context.onBrand,
+                ),
                 const SizedBox(width: 6),
-                ChipTag(label: 'ทุน', backgroundColor: Colors.white, textColor: kMid),
+                ChipTag(
+                  label: 'ทุน',
+                  backgroundColor: Theme.of(context).cardColor,
+                  textColor: scheme.onSurface,
+                ),
                 const SizedBox(width: 6),
-                ChipTag(label: 'ฝึกงาน', backgroundColor: Colors.white, textColor: kMid),
+                ChipTag(
+                  label: 'ฝึกงาน',
+                  backgroundColor: Theme.of(context).cardColor,
+                  textColor: scheme.onSurface,
+                ),
                 const SizedBox(width: 6),
-                ChipTag(label: 'กิจกรรม', backgroundColor: Colors.white, textColor: kMid),
+                ChipTag(
+                  label: 'กิจกรรม',
+                  backgroundColor: Theme.of(context).cardColor,
+                  textColor: scheme.onSurface,
+                ),
                 if (isTeacher) ...[
                   const SizedBox(width: 6),
-                  ChipTag(label: 'ประกาศของฉัน', backgroundColor: Colors.white, textColor: kMid),
+                  ChipTag(
+                    label: 'ประกาศของฉัน',
+                    backgroundColor: Theme.of(context).cardColor,
+                    textColor: scheme.onSurface,
+                  ),
                 ],
               ],
             ),
@@ -46,7 +74,8 @@ class NewsScreen extends StatelessWidget {
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: AppCard(
-                  border: Border.all(color: const Color(0xFFE9D27A)),
+                  border: Border.all(
+                      color: scheme.outline.withValues(alpha: 0.3)),
                   padding: const EdgeInsets.all(12),
                   child: InkWell(
                     onTap: () => Navigator.pushNamed(context, '/news-detail'),
@@ -57,39 +86,46 @@ class NewsScreen extends StatelessWidget {
                           children: [
                             ChipTag(
                               label: news.type,
-                              backgroundColor: news.type == 'ทุน' ? Colors.amber.withValues(alpha: 0.1) : Colors.white,
-                              textColor: news.type == 'ทุน' ? Colors.amber.shade700 : kMid,
+                              backgroundColor: news.type == 'ทุน'
+                                  ? scheme.secondary.withValues(alpha: isDark ? 0.15 : 0.1)
+                                  : Theme.of(context).cardColor,
+                              textColor: news.type == 'ทุน'
+                                  ? scheme.secondary
+                                  : scheme.onSurfaceVariant,
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         Text(
                           news.title,
-                          style: AppText.kanit(fontSize: 14, fontWeight: FontWeight.w600, color: kDark),
+                          style: AppText.kanit(
+                              fontSize: 14, fontWeight: FontWeight.w600,
+                              color: scheme.onSurface),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           news.detail,
-                          style: AppText.kanit(fontSize: 11, color: Colors.grey.shade600),
+                          style: AppText.kanit(
+                              fontSize: 11, color: scheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: 10),
                         PrimaryButton(
                           text: news.buttonLabel,
                           onPressed: () => Navigator.pushNamed(context, '/news-detail'),
                           backgroundColor: kGold,
-                          foregroundColor: kDark,
+                          foregroundColor: scheme.onSurface,
                         ),
                       ],
                     ),
                   ),
-                ),
-              );
-            }),
+                  ),
+                );
+              }),
             if (isTeacher) ...[
               const SizedBox(height: 16),
               AppCard(
                 padding: const EdgeInsets.all(14),
-                color: Colors.grey.shade50,
+                color: Theme.of(context).cardColor,
                 child: Row(
                   children: [
                     const Text('👩‍🏫 ', style: TextStyle(fontSize: 16)),
@@ -97,7 +133,8 @@ class NewsScreen extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'ประกาศของฉัน: ส่งไปแล้ว 2 • ยอดอ่าน 312',
-                        style: AppText.kanit(fontSize: 12, color: Colors.grey.shade700),
+                        style: AppText.kanit(
+                            fontSize: 12, color: scheme.onSurfaceVariant),
                       ),
                     ),
                     TextButton(
@@ -106,7 +143,8 @@ class NewsScreen extends StatelessWidget {
                       ),
                       child: Text(
                         '+ ลงประกาศในวิชา',
-                        style: AppText.kanit(fontSize: 11, color: kMid).copyWith(decoration: TextDecoration.underline),
+                        style: AppText.kanit(fontSize: 11, color: scheme.primary)
+                            .copyWith(decoration: TextDecoration.underline),
                       ),
                     ),
                   ],
@@ -140,11 +178,12 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: backgroundColor ?? kDark,
-        foregroundColor: foregroundColor ?? Colors.white,
+        backgroundColor: backgroundColor ?? scheme.primary,
+        foregroundColor: foregroundColor ?? context.onBrand,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(vertical: 10),
       ),
@@ -155,14 +194,14 @@ class PrimaryButton extends StatelessWidget {
 
 class ChipTag extends StatelessWidget {
   final String label;
-  final Color backgroundColor;
-  final Color textColor;
+  final Color? backgroundColor;
+  final Color? textColor;
 
   const ChipTag({
     super.key,
     required this.label,
-    this.backgroundColor = Colors.white,
-    this.textColor = kMid,
+    this.backgroundColor,
+    this.textColor,
   });
 
   @override
@@ -170,13 +209,16 @@ class ChipTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: backgroundColor ?? context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: backgroundColor == Colors.white ? Border.all(color: kBorderLight) : null,
+        border: backgroundColor == null ? Border.all(color: context.line) : null,
       ),
       child: Text(
         label,
-        style: AppText.kanit(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+        style: AppText.kanit(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: textColor ?? context.ink),
       ),
     );
   }

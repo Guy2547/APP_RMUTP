@@ -4,14 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/exam_event.dart';
 import '../providers/app_database_provider.dart';
-
-const Color _kBg = Color(0xFFF7F6FA);
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kTabBg = Color(0xFFEDE7F3);
-const Color _kChipBg = Color(0xFFF2ECFA);
-const Color _kCardBorder = Color(0xFFEEE9F3);
+import '../widgets/app_palette.dart';
 
 TextStyle _thai(double size, FontWeight weight, Color color) =>
     GoogleFonts.notoSansThai(
@@ -86,7 +79,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         isFinal ? 'กำหนดการสอบปลายภาค' : 'กำหนดการสอบกลางภาค';
 
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: _buildHeader(context, 'ตารางสอบ'),
       body: SafeArea(
         top: false,
@@ -106,11 +99,11 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
                 children: [
                   Text(
                     'ภาคเรียนที่ 1/2569',
-                    style: _thai(13, FontWeight.w500, _kMuted),
+                    style: _thai(13, FontWeight.w500, context.muted),
                   ),
                   Text(
                     'RMUTP',
-                    style: _inter(10, FontWeight.w600, _kPrimary),
+                    style: _inter(10, FontWeight.w600, context.brand),
                   ),
                 ],
               ),
@@ -122,11 +115,11 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
                 children: [
                   Text(
                     sectionTitle,
-                    style: _thai(17, FontWeight.w600, _kInk),
+                    style: _thai(17, FontWeight.w600, context.ink),
                   ),
                   Text(
                     '${exams.length} รายวิชา',
-                    style: _thai(11, FontWeight.w400, _kMuted),
+                    style: _thai(11, FontWeight.w400, context.muted),
                   ),
                 ],
               ),
@@ -136,7 +129,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 36),
                   child: Text(
                     'ยังไม่มีกำหนดการสอบในฐานข้อมูล',
-                    style: _thai(13, FontWeight.w400, _kMuted),
+                    style: _thai(13, FontWeight.w400, context.muted),
                   ),
                 )
               else
@@ -154,13 +147,15 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
 
 PreferredSizeWidget _buildHeader(BuildContext context, String title) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: context.cardBg,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: context.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -169,29 +164,33 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         child: InkWell(
           onTap: () => Navigator.pop(context),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: 28,
               height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+              child: CustomPaint(
+                painter: _BackChevronPainter(color: context.brand),
+              ),
             ),
           ),
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(21, FontWeight.w600, context.ink)),
   );
 }
 
 class _BackChevronPainter extends CustomPainter {
-  const _BackChevronPainter();
+  final Color color;
+
+  const _BackChevronPainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28, size.height / 28);
     final paint = Paint()
-      ..color = _kPrimary
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
@@ -205,7 +204,8 @@ class _BackChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _ExamTypeTabs extends StatelessWidget {
@@ -224,7 +224,7 @@ class _ExamTypeTabs extends StatelessWidget {
       height: 52,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: _kTabBg,
+        color: context.softSurface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -236,7 +236,9 @@ class _ExamTypeTabs extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   decoration: BoxDecoration(
-                    color: i == selectedIndex ? _kPrimary : Colors.transparent,
+                    color: i == selectedIndex
+                        ? context.brand
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   alignment: Alignment.center,
@@ -245,7 +247,7 @@ class _ExamTypeTabs extends StatelessWidget {
                     style: _thai(
                       14,
                       FontWeight.w600,
-                      i == selectedIndex ? Colors.white : _kMuted,
+                      i == selectedIndex ? context.onBrand : context.muted,
                     ),
                   ),
                 ),
@@ -267,9 +269,9 @@ class _ExamCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _kCardBorder, width: 1),
+        border: Border.all(color: context.line, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,20 +282,20 @@ class _ExamCard extends StatelessWidget {
             children: [
               Text(
                 exam.date,
-                style: _thai(13, FontWeight.w600, _kPrimary),
+                style: _thai(13, FontWeight.w600, context.brand),
               ),
               if (exam.timeRange.isNotEmpty)
                 Container(
                   width: 120,
                   height: 25,
                   decoration: BoxDecoration(
-                    color: _kChipBg,
+                    color: context.softSurface,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     exam.timeRange,
-                    style: _inter(11, FontWeight.w600, _kPrimary),
+                    style: _inter(11, FontWeight.w600, context.brand),
                   ),
                 ),
             ],
@@ -302,23 +304,23 @@ class _ExamCard extends StatelessWidget {
           if (exam.code.isNotEmpty) ...[
             Text(
               exam.code,
-              style: _inter(10, FontWeight.w500, _kMuted),
+              style: _inter(10, FontWeight.w500, context.muted),
             ),
             const SizedBox(height: 2),
           ],
           Text(
             exam.title,
-            style: _thai(15, FontWeight.w600, _kInk),
+            style: _thai(15, FontWeight.w600, context.ink),
           ),
           if (exam.detail.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
               exam.detail,
-              style: _thai(11, FontWeight.w400, _kMuted),
+              style: _thai(11, FontWeight.w400, context.muted),
             ),
           ],
           const SizedBox(height: 12),
-          const Divider(height: 1, thickness: 1, color: _kCardBorder),
+          Divider(height: 1, thickness: 1, color: context.line),
           const SizedBox(height: 11),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -330,12 +332,12 @@ class _ExamCard extends StatelessWidget {
                   children: [
                     Text(
                       'ห้องสอบ',
-                      style: _thai(10, FontWeight.w400, _kMuted),
+                      style: _thai(10, FontWeight.w400, context.muted),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       exam.room.isEmpty ? '-' : exam.room,
-                      style: _thai(13, FontWeight.w500, _kInk),
+                      style: _thai(13, FontWeight.w500, context.ink),
                     ),
                   ],
                 ),
@@ -344,7 +346,7 @@ class _ExamCard extends StatelessWidget {
                 width: 104,
                 height: 49,
                 decoration: BoxDecoration(
-                  color: _kChipBg,
+                  color: context.softSurface,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Column(
@@ -355,7 +357,7 @@ class _ExamCard extends StatelessWidget {
                       style: GoogleFonts.notoSansThai(
                         fontSize: 9,
                         fontWeight: FontWeight.w500,
-                        color: _kPrimary,
+                        color: context.brand,
                         height: 1.25,
                       ),
                     ),
@@ -364,7 +366,7 @@ class _ExamCard extends StatelessWidget {
                       style: GoogleFonts.inter(
                         fontSize: 21,
                         fontWeight: FontWeight.w700,
-                        color: _kPrimary,
+                        color: context.brand,
                         height: 1.25,
                       ),
                     ),

@@ -299,13 +299,14 @@ class AppDatabaseProvider extends ChangeNotifier {
     await DatabaseService.submitAssignment(studentId: stuId, fileName: file);
   }
 
-  /// นักศึกษาสร้างคำร้องใหม่
+  /// นักศึกษาสร้างคำร้องใหม่ (teacherId มาจาก session จริง — อาจารย์/แอดมินระบุได้, นักศึกษาเป็น null)
   Future<RequestItem> submitNewServiceRequest({
     required String category,
     required String title,
     required String description,
   }) async {
     final stuId = currentUser?.studentId ?? '';
+    final tchId = currentUser?.teacherId;
     if (stuId.isEmpty) {
       lastError = 'ยังไม่ได้ล็อกอิน';
       throw Exception('ยังไม่ได้ล็อกอิน');
@@ -315,6 +316,7 @@ class AppDatabaseProvider extends ChangeNotifier {
       category: category,
       title: title,
       description: description,
+      teacherId: tchId,
     );
     allRequests.insert(0, created);
     notifyListeners();

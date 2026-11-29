@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/forgot_password_screen.dart';
@@ -26,6 +25,7 @@ import 'screens/news_detail_screen.dart';
 import 'screens/requests_screen.dart';
 import 'providers/role_provider.dart';
 import 'providers/app_database_provider.dart';
+import 'providers/theme_provider.dart';
 import 'widgets/app_theme.dart';
 
 final Set<String> _protectedRoutes = {
@@ -51,12 +51,17 @@ final Set<String> _protectedRoutes = {
   '/requests',
 };
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final themeProvider = ThemeProvider();
+  await themeProvider.loadTheme();
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => RoleProvider()),
         ChangeNotifierProvider(create: (_) => AppDatabaseProvider()),
+        ChangeNotifierProvider(create: (_) => themeProvider),
       ],
       child: const RMUTPApp(),
     ),
@@ -68,10 +73,14 @@ class RMUTPApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = context.watch<ThemeProvider>();
+
     return MaterialApp(
       title: 'RMUTP Campus App',
       debugShowCheckedModeBanner: false,
-      theme: _themeData,
+      theme: AppThemes.lightTheme,
+      darkTheme: AppThemes.darkTheme,
+      themeMode: themeProvider.mode,
       initialRoute: '/login',
       onGenerateRoute: (settings) {
         final db = context.read<AppDatabaseProvider>();
@@ -117,41 +126,4 @@ class RMUTPApp extends StatelessWidget {
     '/news-detail': (context) => const NewsDetailScreen(),
     '/requests': (context) => const RequestsScreen(),
   };
-
-  static ThemeData get _themeData {
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: kDark,
-        primary: kDark,
-        secondary: kMain,
-        surface: kBg,
-      ),
-      textTheme: GoogleFonts.kanitTextTheme(),
-      scaffoldBackgroundColor: kBg,
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: kDark,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: kBorderLight),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: kMid, width: 2),
-        ),
-        labelStyle: const TextStyle(color: kDark, fontWeight: FontWeight.w600, fontSize: 14),
-      ),
-    );
-  }
 }

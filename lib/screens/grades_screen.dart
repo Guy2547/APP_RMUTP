@@ -4,14 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/grade.dart';
 import '../providers/app_database_provider.dart';
-
-const Color _kBg = Color(0xFFF7F6FA);
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kOnPrimaryMuted = Color(0xFFE5D6F8);
-const Color _kSummaryDivider = Color(0xFF703DA6);
-const Color _kSelectorBorder = Color(0xFFE7DFEE);
+import '../widgets/app_palette.dart';
 
 TextStyle _thai(double size, FontWeight weight, Color color) =>
     GoogleFonts.notoSansThai(
@@ -110,7 +103,7 @@ class _GradesScreenState extends State<GradesScreen> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -130,11 +123,13 @@ class _GradesScreenState extends State<GradesScreen> {
                         i == _selectedSemesterIndex
                             ? FontWeight.w600
                             : FontWeight.w400,
-                        i == _selectedSemesterIndex ? _kPrimary : _kInk,
+                        i == _selectedSemesterIndex
+                            ? context.brand
+                            : context.ink,
                       ),
                     ),
                     trailing: i == _selectedSemesterIndex
-                        ? const Icon(Icons.check_rounded, color: _kPrimary)
+                        ? Icon(Icons.check_rounded, color: context.brand)
                         : null,
                     onTap: () {
                       setState(() => _selectedSemesterIndex = i);
@@ -156,12 +151,12 @@ class _GradesScreenState extends State<GradesScreen> {
 
     if (semesters.isEmpty) {
       return Scaffold(
-        backgroundColor: _kBg,
+        backgroundColor: context.appBg,
         appBar: _buildHeader(context, 'ผลการเรียน'),
         body: Center(
           child: Text(
             'ยังไม่มีข้อมูลผลการเรียนในฐานข้อมูล',
-            style: _thai(14, FontWeight.w400, _kMuted),
+            style: _thai(14, FontWeight.w400, context.muted),
           ),
         ),
       );
@@ -172,7 +167,7 @@ class _GradesScreenState extends State<GradesScreen> {
     final user = db.currentUser;
 
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: _buildHeader(context, 'ผลการเรียน'),
       body: SafeArea(
         top: false,
@@ -199,11 +194,11 @@ class _GradesScreenState extends State<GradesScreen> {
                 children: [
                   Text(
                     'รายวิชา',
-                    style: _thai(17, FontWeight.w600, _kInk),
+                    style: _thai(17, FontWeight.w600, context.ink),
                   ),
                   Text(
                     '${semester.courses.length} วิชา · ${semester.totalCredits} หน่วยกิต',
-                    style: _thai(11, FontWeight.w400, _kMuted),
+                    style: _thai(11, FontWeight.w400, context.muted),
                   ),
                 ],
               ),
@@ -222,13 +217,15 @@ class _GradesScreenState extends State<GradesScreen> {
 
 PreferredSizeWidget _buildHeader(BuildContext context, String title) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: context.cardBg,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: context.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -237,29 +234,33 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         child: InkWell(
           onTap: () => Navigator.pop(context),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: 28,
               height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+              child: CustomPaint(
+                painter: _BackChevronPainter(color: context.brand),
+              ),
             ),
           ),
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(21, FontWeight.w600, context.ink)),
   );
 }
 
 class _BackChevronPainter extends CustomPainter {
-  const _BackChevronPainter();
+  final Color color;
+
+  const _BackChevronPainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28, size.height / 28);
     final paint = Paint()
-      ..color = _kPrimary
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
@@ -273,7 +274,8 @@ class _BackChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _AcademicSummaryCard extends StatelessWidget {
@@ -293,11 +295,11 @@ class _AcademicSummaryCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
       decoration: BoxDecoration(
-        color: _kPrimary,
+        color: context.brand,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: _kPrimary.withValues(alpha: 0.12),
+            color: context.brand.withValues(alpha: 0.12),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -312,11 +314,19 @@ class _AcademicSummaryCard extends StatelessWidget {
             children: [
               Text(
                 'เกรดเฉลี่ยสะสม (GPAX)',
-                style: _thai(13, FontWeight.w500, _kOnPrimaryMuted),
+                style: _thai(
+                  13,
+                  FontWeight.w500,
+                  context.onBrand.withValues(alpha: 0.78),
+                ),
               ),
               Text(
                 'RMUTP',
-                style: _inter(11, FontWeight.w600, _kOnPrimaryMuted),
+                style: _inter(
+                  11,
+                  FontWeight.w600,
+                  context.onBrand.withValues(alpha: 0.78),
+                ),
               ),
             ],
           ),
@@ -326,12 +336,16 @@ class _AcademicSummaryCard extends StatelessWidget {
             style: GoogleFonts.inter(
               fontSize: 44,
               fontWeight: FontWeight.w600,
-              color: Colors.white,
+              color: context.onBrand,
               height: 1.25,
             ),
           ),
           const SizedBox(height: 14),
-          const Divider(height: 1, thickness: 1, color: _kSummaryDivider),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: context.onBrand.withValues(alpha: 0.24),
+          ),
           const SizedBox(height: 13),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -342,12 +356,16 @@ class _AcademicSummaryCard extends StatelessWidget {
                   children: [
                     Text(
                       'เกรดเฉลี่ยภาคเรียน (GPA)',
-                      style: _thai(10.5, FontWeight.w400, _kOnPrimaryMuted),
+                      style: _thai(
+                        10.5,
+                        FontWeight.w400,
+                        context.onBrand.withValues(alpha: 0.78),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       semesterGpa,
-                      style: _inter(22, FontWeight.w600, Colors.white),
+                      style: _inter(22, FontWeight.w600, context.onBrand),
                     ),
                   ],
                 ),
@@ -356,7 +374,7 @@ class _AcademicSummaryCard extends StatelessWidget {
                 width: 1,
                 height: 34,
                 margin: const EdgeInsets.symmetric(horizontal: 20),
-                color: _kSummaryDivider,
+                color: context.onBrand.withValues(alpha: 0.24),
               ),
               Expanded(
                 child: Column(
@@ -364,7 +382,11 @@ class _AcademicSummaryCard extends StatelessWidget {
                   children: [
                     Text(
                       'หน่วยกิตสะสม',
-                      style: _thai(10.5, FontWeight.w400, _kOnPrimaryMuted),
+                      style: _thai(
+                        10.5,
+                        FontWeight.w400,
+                        context.onBrand.withValues(alpha: 0.78),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -373,12 +395,16 @@ class _AcademicSummaryCard extends StatelessWidget {
                       children: [
                         Text(
                           earnedCredits,
-                          style: _inter(22, FontWeight.w600, Colors.white),
+                          style: _inter(22, FontWeight.w600, context.onBrand),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           'หน่วยกิต',
-                          style: _thai(11, FontWeight.w400, _kOnPrimaryMuted),
+                          style: _thai(
+                            11,
+                            FontWeight.w400,
+                            context.onBrand.withValues(alpha: 0.78),
+                          ),
                         ),
                       ],
                     ),
@@ -405,7 +431,7 @@ class _SemesterSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.cardBg,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -415,16 +441,16 @@ class _SemesterSelector extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 17),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _kSelectorBorder, width: 1),
+            border: Border.all(color: context.line, width: 1),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(label, style: _thai(15, FontWeight.w500, _kInk)),
-              const Icon(
+              Text(label, style: _thai(15, FontWeight.w500, context.ink)),
+              Icon(
                 Icons.keyboard_arrow_down_rounded,
                 size: 24,
-                color: _kPrimary,
+                color: context.brand,
               ),
             ],
           ),
@@ -445,7 +471,7 @@ class _CourseGradeCard extends StatelessWidget {
       height: 70,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Row(
@@ -457,17 +483,17 @@ class _CourseGradeCard extends StatelessWidget {
               children: [
                 Text(
                   course.code,
-                  style: _inter(10, FontWeight.w500, _kMuted),
+                  style: _inter(10, FontWeight.w500, context.muted),
                 ),
                 Text(
                   course.name,
-                  style: _thai(14, FontWeight.w500, _kInk),
+                  style: _thai(14, FontWeight.w500, context.ink),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   '${course.credits} หน่วยกิต',
-                  style: _thai(10, FontWeight.w400, _kMuted),
+                  style: _thai(10, FontWeight.w400, context.muted),
                 ),
               ],
             ),
@@ -477,7 +503,7 @@ class _CourseGradeCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: _kPrimary,
+              color: context.brand,
               borderRadius: BorderRadius.circular(13),
             ),
             alignment: Alignment.center,
@@ -486,7 +512,7 @@ class _CourseGradeCard extends StatelessWidget {
               style: GoogleFonts.inter(
                 fontSize: course.grade.length > 1 ? 16 : 20,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: context.onBrand,
                 height: 1.0,
               ),
             ),

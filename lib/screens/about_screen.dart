@@ -2,32 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
+const Color _kPrimary = Color(0xFF4A148C); // สีแบรนด์คงที่
 
 TextStyle _thai(
+  BuildContext context,
   double size,
-  FontWeight weight,
-  Color color, {
+  FontWeight weight, {
+  Color? color,
   double? lineHeight,
-}) =>
-    GoogleFonts.notoSansThai(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: lineHeight != null ? lineHeight / size : 1.45,
-    );
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return GoogleFonts.notoSansThai(
+    fontSize: size,
+    fontWeight: weight,
+    color: color ?? scheme.onSurface,
+    height: lineHeight != null ? lineHeight / size : 1.45,
+  );
+}
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: _kBg,
-      appBar: _buildHeader(context, 'เกี่ยวกับแอป'),
+      backgroundColor: scheme.surface,
+      appBar: _buildHeader(context, 'เกี่ยวกับแอป', scheme: scheme),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -38,33 +41,36 @@ class AboutScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(18),
+                  border: isDark
+                      ? Border.all(color: scheme.outline.withValues(alpha: 0.2))
+                      : null,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'RMUTP',
-                      style:
-                          _thai(32, FontWeight.w600, _kPrimary, lineHeight: 51),
+                      style: _thai(context, 32, FontWeight.w600,
+                          color: _kPrimary, lineHeight: 51),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Student Portal',
-                      style: _thai(20, FontWeight.w600, _kInk, lineHeight: 32),
+                      style: _thai(context, 20, FontWeight.w600, lineHeight: 32),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'บริการนักศึกษาในที่เดียว',
-                      style:
-                          _thai(14, FontWeight.w400, _kMuted, lineHeight: 22),
+                      style: _thai(context, 14, FontWeight.w400,
+                          color: scheme.onSurfaceVariant, lineHeight: 22),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'เวอร์ชัน 1.0.0',
-                      style:
-                          _thai(12, FontWeight.w400, _kPrimary, lineHeight: 19),
+                      style: _thai(context, 12, FontWeight.w400,
+                          color: _kPrimary, lineHeight: 19),
                     ),
                   ],
                 ),
@@ -73,21 +79,24 @@ class AboutScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(18),
+                  border: isDark
+                      ? Border.all(color: scheme.outline.withValues(alpha: 0.2))
+                      : null,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'เพื่อชีวิตการเรียนที่สะดวกขึ้น',
-                      style: _thai(16, FontWeight.w600, _kInk, lineHeight: 26),
+                      style: _thai(context, 16, FontWeight.w600, lineHeight: 26),
                     ),
                     const SizedBox(height: 10),
                     Text(
                       'เข้าถึงบัตรนักศึกษา ผลการเรียน ตารางเรียน ตารางสอบ และข้อความแจ้งเตือนจากพอร์ทัลนักศึกษา',
-                      style:
-                          _thai(14, FontWeight.w400, _kMuted, lineHeight: 22),
+                      style: _thai(context, 14, FontWeight.w400,
+                          color: scheme.onSurfaceVariant, lineHeight: 22),
                     ),
                   ],
                 ),
@@ -97,18 +106,21 @@ class AboutScreen extends StatelessWidget {
                 title: 'ความเป็นส่วนตัว',
                 subtitle: 'อ่านแนวทางการดูแลข้อมูล',
                 onTap: () => Navigator.pushNamed(context, '/privacy'),
+                scheme: scheme,
               ),
               const SizedBox(height: 10),
               _ResourceCard(
                 title: 'ศูนย์ช่วยเหลือ',
                 subtitle: 'ดูคำแนะนำและคำถามที่พบบ่อย',
                 onTap: () => Navigator.pushNamed(context, '/help'),
+                scheme: scheme,
               ),
               const SizedBox(height: 20),
               Text(
                 'RMUTP Student Portal',
                 textAlign: TextAlign.center,
-                style: _thai(12, FontWeight.w400, _kMuted, lineHeight: 19),
+                style: _thai(context, 12, FontWeight.w400,
+                    color: scheme.onSurfaceVariant, lineHeight: 19),
               ),
             ],
           ),
@@ -118,15 +130,21 @@ class AboutScreen extends StatelessWidget {
   }
 }
 
-PreferredSizeWidget _buildHeader(BuildContext context, String title) {
+PreferredSizeWidget _buildHeader(
+  BuildContext context,
+  String title, {
+  required ColorScheme scheme,
+}) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: scheme.surface,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -146,7 +164,7 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(context, 21, FontWeight.w600)),
   );
 }
 
@@ -178,17 +196,19 @@ class _ResourceCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final ColorScheme scheme;
 
   const _ResourceCard({
     required this.title,
     required this.subtitle,
     required this.onTap,
+    required this.scheme,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: Theme.of(context).cardColor,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -200,12 +220,14 @@ class _ResourceCard extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: _thai(15, FontWeight.w500, _kPrimary, lineHeight: 24),
+                style: _thai(context, 15, FontWeight.w500,
+                    color: _kPrimary, lineHeight: 24),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: _thai(12, FontWeight.w400, _kMuted, lineHeight: 19),
+                style: _thai(context, 12, FontWeight.w400,
+                    color: scheme.onSurfaceVariant, lineHeight: 19),
               ),
             ],
           ),

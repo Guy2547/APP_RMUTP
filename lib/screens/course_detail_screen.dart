@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/role_provider.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_palette.dart';
 import '../widgets/custom_bottom_nav.dart';
 
 class CourseDetailScreen extends StatelessWidget {
@@ -10,14 +11,21 @@ class CourseDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = context.watch<RoleProvider>().role;
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTeacher = role == AppRole.teacher;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('ENGCE302 — ระบบฐานข้อมูล'),
-        backgroundColor: kDark,
-        foregroundColor: Colors.white,
-        leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -26,16 +34,29 @@ class CourseDetailScreen extends StatelessWidget {
           children: [
             Row(
               children: [
-                ChipTag(label: 'เอกสาร', backgroundColor: kDark, textColor: Colors.white),
+                ChipTag(
+                  label: 'เอกสาร',
+                  backgroundColor: scheme.primary,
+                  textColor: context.onBrand,
+                ),
                 const SizedBox(width: 6),
-                ChipTag(label: 'งานที่สั่ง', backgroundColor: Colors.white, textColor: kMid),
+                ChipTag(
+                  label: 'งานที่สั่ง',
+                  backgroundColor: Theme.of(context).cardColor,
+                  textColor: scheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 6),
-                ChipTag(label: 'คะแนน', backgroundColor: Colors.white, textColor: kMid),
+                ChipTag(
+                  label: 'คะแนน',
+                  backgroundColor: Theme.of(context).cardColor,
+                  textColor: scheme.onSurfaceVariant,
+                ),
               ],
             ),
             const SizedBox(height: 14),
             AppCard(
               padding: const EdgeInsets.all(12),
+              color: Theme.of(context).cardColor,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -49,11 +70,14 @@ class CourseDetailScreen extends StatelessWidget {
                           children: [
                             Text(
                               'สไลด์ Lec 6 — Normalization',
-                              style: AppText.kanit(fontSize: 13, fontWeight: FontWeight.w600, color: kDark),
+                              style: AppText.kanit(
+                                  fontSize: 13, fontWeight: FontWeight.w600,
+                                  color: scheme.onSurface),
                             ),
                             Text(
                               'PDF • 2.4 MB • อัปเดตเมื่อวาน',
-                              style: AppText.kanit(fontSize: 11, color: Colors.grey.shade500),
+                              style: AppText.kanit(
+                                  fontSize: 11, color: scheme.onSurfaceVariant),
                             ),
                           ],
                         ),
@@ -66,8 +90,8 @@ class CourseDetailScreen extends StatelessWidget {
                     onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('ดาวน์โหลดไฟล์แล้ว')),
                     ),
-                    backgroundColor: kDark,
-                    foregroundColor: Colors.white,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: context.onBrand,
                   ),
                 ],
               ),
@@ -75,7 +99,8 @@ class CourseDetailScreen extends StatelessWidget {
             const SizedBox(height: 14),
             AppCard(
               padding: const EdgeInsets.all(14),
-              border: Border(left: BorderSide(color: Colors.red.shade400, width: 4)),
+              color: Theme.of(context).cardColor,
+              border: Border(left: BorderSide(color: scheme.error, width: 4)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -86,38 +111,45 @@ class CourseDetailScreen extends StatelessWidget {
                       Expanded(
                         child: Text(
                           'HW6: ออกแบบ ER + Normalization',
-                          style: AppText.kanit(fontSize: 13, fontWeight: FontWeight.w600, color: kDark),
+                          style: AppText.kanit(
+                              fontSize: 13, fontWeight: FontWeight.w600,
+                              color: scheme.onSurface),
                         ),
                       ),
                       ChipTag(
                         label: 'ส่งใน 2 วัน',
-                        backgroundColor: Colors.red.withValues(alpha: 0.1),
-                        textColor: Colors.red.shade700,
+                        backgroundColor: scheme.error.withValues(alpha: isDark ? 0.15 : 0.1),
+                        textColor: scheme.error,
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'แนบ PDF/รูป • ส่งได้ถึง 23 ก.ย. 23:59',
-                    style: AppText.kanit(fontSize: 11, color: Colors.grey.shade600),
+                    style: AppText.kanit(fontSize: 11, color: scheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      border: Border.all(color: kBorderLight, style: BorderStyle.solid),
+                      border: Border.all(
+                          color: scheme.outline.withValues(alpha: 0.3),
+                          style: BorderStyle.solid),
                       borderRadius: BorderRadius.circular(12),
-                      color: Colors.grey.shade50,
+                      color: scheme.surfaceContainerHighest
+                          .withValues(alpha: isDark ? 0.15 : 1.0),
                     ),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
                             'แตะเพื่อแนบไฟล์ (demo)',
-                            style: AppText.kanit(fontSize: 11, color: Colors.grey.shade500),
+                            style: AppText.kanit(
+                                fontSize: 11, color: scheme.onSurfaceVariant),
                           ),
                         ),
-                        Icon(Icons.cloud_upload, size: 16, color: Colors.grey.shade400),
+                        Icon(Icons.cloud_upload,
+                            size: 16, color: scheme.onSurfaceVariant),
                       ],
                     ),
                   ),
@@ -128,14 +160,15 @@ class CourseDetailScreen extends StatelessWidget {
                       const SnackBar(content: Text('ส่งงาน HW6 เรียบร้อย ✅')),
                     ),
                     backgroundColor: kGold,
-                    foregroundColor: kDark,
+                    foregroundColor: scheme.onSurface,
                   ),
                   if (isTeacher) ...[
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
+                        color: scheme.surfaceContainerHighest
+                            .withValues(alpha: isDark ? 0.15 : 1.0),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -148,7 +181,9 @@ class CourseDetailScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   'มุมอาจารย์: ส่งแล้ว 28/40 คน',
-                                  style: AppText.kanit(fontSize: 11, fontWeight: FontWeight.w600, color: kDark),
+                                  style: AppText.kanit(
+                                      fontSize: 11, fontWeight: FontWeight.w600,
+                                      color: scheme.onSurface),
                                 ),
                                 const SizedBox(height: 2),
                                 Row(
@@ -156,18 +191,18 @@ class CourseDetailScreen extends StatelessWidget {
                                     Text(
                                       'ตรวจ+ส่งเกรด',
                                       style: AppText.kanit(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: kMid,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.primary,
                                       ).copyWith(decoration: TextDecoration.underline),
                                     ),
                                     const SizedBox(width: 12),
                                     Text(
                                       'โหลดรวม',
                                       style: AppText.kanit(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: kMid,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.primary,
                                       ).copyWith(decoration: TextDecoration.underline),
                                     ),
                                   ],
@@ -185,13 +220,14 @@ class CourseDetailScreen extends StatelessWidget {
             const SizedBox(height: 14),
             AppCard(
               padding: const EdgeInsets.all(12),
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'คะแนนเก็บ: สอบย่อย 12/15 • Lab 16/25 • เข้าเรียน 92%',
-                    style: AppText.kanit(fontSize: 12, color: Colors.grey.shade700),
+                    style: AppText.kanit(
+                        fontSize: 12, color: scheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -223,11 +259,12 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: backgroundColor ?? kDark,
-        foregroundColor: foregroundColor ?? Colors.white,
+        backgroundColor: backgroundColor ?? scheme.primary,
+        foregroundColor: foregroundColor ?? context.onBrand,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(vertical: 10),
       ),
@@ -248,11 +285,12 @@ class GhostButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        side: const BorderSide(color: kMid),
-        foregroundColor: kMid,
+        side: BorderSide(color: scheme.primary),
+        foregroundColor: scheme.primary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(vertical: 10),
       ),
@@ -263,14 +301,14 @@ class GhostButton extends StatelessWidget {
 
 class ChipTag extends StatelessWidget {
   final String label;
-  final Color backgroundColor;
-  final Color textColor;
+  final Color? backgroundColor;
+  final Color? textColor;
 
   const ChipTag({
     super.key,
     required this.label,
-    this.backgroundColor = Colors.white,
-    this.textColor = kMid,
+    this.backgroundColor,
+    this.textColor,
   });
 
   @override
@@ -278,13 +316,16 @@ class ChipTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: backgroundColor ?? context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: backgroundColor == Colors.white ? Border.all(color: kBorderLight) : null,
+        border: backgroundColor == null ? Border.all(color: context.line) : null,
       ),
       child: Text(
         label,
-        style: AppText.kanit(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+        style: AppText.kanit(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: textColor ?? context.ink),
       ),
     );
   }

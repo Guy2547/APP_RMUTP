@@ -3,14 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_database_provider.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
 const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kIconTileBg = Color(0xFFF1ECF8);
-const Color _kDivider = Color(0xFFEEE9F3);
-const Color _kSignOutBorder = Color(0xFFE3D5EE);
 const Color _kDanger = Color(0xFFB32635);
 
 TextStyle _thai(double size, FontWeight weight, Color color) =>
@@ -36,7 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: _buildHeader(context, 'ตั้งค่า'),
       body: SafeArea(
         top: false,
@@ -45,7 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('บัญชีผู้ใช้', style: _thai(16, FontWeight.w600, _kInk)),
+              Text('บัญชีผู้ใช้', style: _thai(16, FontWeight.w600, context.ink)),
               const SizedBox(height: 10),
               _SettingsGroup(
                 children: [
@@ -63,7 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 18),
-              Text('การใช้งาน', style: _thai(16, FontWeight.w600, _kInk)),
+              Text('การใช้งาน', style: _thai(16, FontWeight.w600, context.ink)),
               const SizedBox(height: 10),
               _SettingsGroup(
                 children: [
@@ -114,7 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 18),
               Text(
                 'ความเป็นส่วนตัวและช่วยเหลือ',
-                style: _thai(16, FontWeight.w600, _kInk),
+                style: _thai(16, FontWeight.w600, context.ink),
               ),
               const SizedBox(height: 10),
               _SettingsGroup(
@@ -138,7 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 24),
               Material(
-                color: Colors.white,
+                color: context.cardBg,
                 borderRadius: BorderRadius.circular(18),
                 child: InkWell(
                   onTap: () {
@@ -154,7 +149,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     height: 52,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: _kSignOutBorder, width: 1),
+                      border: Border.all(color: context.line, width: 1),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -178,7 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Center(
                 child: Text(
                   'RMUTP Student Portal · เวอร์ชัน 1.0.0',
-                  style: _thai(11, FontWeight.w400, _kMuted),
+                  style: _thai(11, FontWeight.w400, context.muted),
                 ),
               ),
             ],
@@ -191,13 +186,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 PreferredSizeWidget _buildHeader(BuildContext context, String title) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: context.cardBg,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: context.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -206,29 +203,33 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         child: InkWell(
           onTap: () => Navigator.pop(context),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: 28,
               height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+              child: CustomPaint(
+                painter: _BackChevronPainter(color: context.brand),
+              ),
             ),
           ),
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(21, FontWeight.w600, context.ink)),
   );
 }
 
 class _BackChevronPainter extends CustomPainter {
-  const _BackChevronPainter();
+  final Color color;
+
+  const _BackChevronPainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28, size.height / 28);
     final paint = Paint()
-      ..color = _kPrimary
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
@@ -242,7 +243,8 @@ class _BackChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _SettingsGroup extends StatelessWidget {
@@ -254,7 +256,7 @@ class _SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
       ),
       clipBehavior: Clip.antiAlias,
@@ -262,9 +264,9 @@ class _SettingsGroup extends StatelessWidget {
         children: [
           for (int i = 0; i < children.length; i++) ...[
             if (i > 0)
-              const Padding(
-                padding: EdgeInsets.only(left: 60, right: 16),
-                child: Divider(height: 1, thickness: 1, color: _kDivider),
+              Padding(
+                padding: const EdgeInsets.only(left: 60, right: 16),
+                child: Divider(height: 1, thickness: 1, color: context.line),
               ),
             children[i],
           ],
@@ -305,16 +307,16 @@ class _SettingsRow extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: _kIconTileBg,
+                    color: context.softSurface,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, size: 20, color: _kPrimary),
+                  child: Icon(icon, size: 20, color: context.brand),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     label,
-                    style: _thai(15, FontWeight.w500, _kInk),
+                    style: _thai(15, FontWeight.w500, context.ink),
                   ),
                 ),
                 if (trailing != null)
@@ -323,14 +325,14 @@ class _SettingsRow extends StatelessWidget {
                   if (valueText != null) ...[
                     Text(
                       valueText!,
-                      style: _thai(13, FontWeight.w400, _kMuted),
+                      style: _thai(13, FontWeight.w400, context.muted),
                     ),
                     const SizedBox(width: 6),
                   ],
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
-                    color: _kMuted,
+                    color: context.muted,
                   ),
                 ],
               ],
@@ -361,7 +363,7 @@ class _PillSwitch extends StatelessWidget {
         height: 28,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: value ? _kPrimary : const Color(0xFFD8D1E2),
+          color: value ? _kPrimary : context.softSurface,
           borderRadius: BorderRadius.circular(14),
         ),
         child: AnimatedAlign(

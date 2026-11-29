@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_palette.dart';
 
 class SubjectCard extends StatelessWidget {
   final String title;
@@ -20,7 +21,7 @@ class SubjectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      color: Colors.white,
+      color: context.cardBg,
       border: leftBorderColor != null
           ? Border(left: BorderSide(color: leftBorderColor!, width: 6))
           : null,
@@ -30,12 +31,12 @@ class SubjectCard extends StatelessWidget {
         children: [
           Text(
             title,
-            style: AppText.kanit(fontSize: 15, fontWeight: FontWeight.w600, color: kDark),
+            style: AppText.kanit(fontSize: 15, fontWeight: FontWeight.w600, color: context.ink),
           ),
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: AppText.kanit(fontSize: 12, color: Colors.grey.shade600),
+            style: AppText.kanit(fontSize: 12, color: context.muted),
           ),
           if (actions.isNotEmpty) ...[
             const SizedBox(height: 10),

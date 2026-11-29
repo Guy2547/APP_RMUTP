@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
 const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kNoticeBg = Color(0xFFF1EBF9);
 
 TextStyle _thai(
   double size,
@@ -27,7 +24,7 @@ class PrivacyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: _buildHeader(context, 'ความเป็นส่วนตัว'),
       body: SafeArea(
         top: false,
@@ -41,12 +38,14 @@ class PrivacyScreen extends StatelessWidget {
                 children: [
                   Text(
                     'ข้อมูลของคุณสำคัญ',
-                    style: _thai(22, FontWeight.w600, _kInk, lineHeight: 35),
+                    style:
+                        _thai(22, FontWeight.w600, context.ink, lineHeight: 35),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'แนวทางความเป็นส่วนตัวของ Student Portal',
-                    style: _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+                    style: _thai(13, FontWeight.w400, context.muted,
+                        lineHeight: 21),
                   ),
                 ],
               ),
@@ -54,7 +53,7 @@ class PrivacyScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: _kNoticeBg,
+                  color: context.softSurface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -62,14 +61,14 @@ class PrivacyScreen extends StatelessWidget {
                   children: [
                     Text(
                       'เนื้อหาตัวอย่างสำหรับต้นแบบ',
-                      style:
-                          _thai(14, FontWeight.w600, _kPrimary, lineHeight: 22),
+                      style: _thai(14, FontWeight.w600, context.brand,
+                          lineHeight: 22),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'หน้านี้ไม่ใช่นโยบายฉบับทางการ โปรดตรวจสอบประกาศของมหาวิทยาลัยก่อนใช้งานจริง',
-                      style:
-                          _thai(13, FontWeight.w400, _kPrimary, lineHeight: 21),
+                      style: _thai(13, FontWeight.w400, context.brand,
+                          lineHeight: 21),
                     ),
                   ],
                 ),
@@ -78,7 +77,7 @@ class PrivacyScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardBg,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -135,13 +134,15 @@ class PrivacyScreen extends StatelessWidget {
 
 PreferredSizeWidget _buildHeader(BuildContext context, String title) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: context.cardBg,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: context.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -150,29 +151,33 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         child: InkWell(
           onTap: () => Navigator.pop(context),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: 28,
               height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+              child: CustomPaint(
+                painter: _BackChevronPainter(color: context.brand),
+              ),
             ),
           ),
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(21, FontWeight.w600, context.ink)),
   );
 }
 
 class _BackChevronPainter extends CustomPainter {
-  const _BackChevronPainter();
+  final Color color;
+
+  const _BackChevronPainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28, size.height / 28);
     final paint = Paint()
-      ..color = _kPrimary
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
@@ -186,7 +191,8 @@ class _BackChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _PrivacyItem extends StatelessWidget {
@@ -205,12 +211,13 @@ class _PrivacyItem extends StatelessWidget {
       children: [
         Text(
           title,
-          style: _thai(15, FontWeight.w600, _kInk, lineHeight: 24),
+          style: _thai(15, FontWeight.w600, context.ink, lineHeight: 24),
         ),
         const SizedBox(height: 6),
         Text(
           description,
-          style: _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+          style:
+              _thai(13, FontWeight.w400, context.muted, lineHeight: 21),
         ),
       ],
     );

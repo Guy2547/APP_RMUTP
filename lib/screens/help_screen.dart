@@ -2,32 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
+const Color _kPrimary = Color(0xFF4A148C); // สีแบรนด์คงที่
 
 TextStyle _thai(
+  BuildContext context,
   double size,
-  FontWeight weight,
-  Color color, {
+  FontWeight weight, {
+  Color? color,
   double? lineHeight,
-}) =>
-    GoogleFonts.notoSansThai(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: lineHeight != null ? lineHeight / size : 1.45,
-    );
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return GoogleFonts.notoSansThai(
+    fontSize: size,
+    fontWeight: weight,
+    color: color ?? scheme.onSurface,
+    height: lineHeight != null ? lineHeight / size : 1.45,
+  );
+}
 
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: _kBg,
-      appBar: _buildHeader(context, 'ศูนย์ช่วยเหลือ'),
+      backgroundColor: scheme.surface,
+      appBar: _buildHeader(context, 'ศูนย์ช่วยเหลือ', scheme: scheme),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -40,12 +43,13 @@ class HelpScreen extends StatelessWidget {
                 children: [
                   Text(
                     'ให้เราช่วยคุณ',
-                    style: _thai(22, FontWeight.w600, _kInk, lineHeight: 35),
+                    style: _thai(context, 22, FontWeight.w600, lineHeight: 35),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'ทางลัดและคำแนะนำสำหรับการใช้งาน',
-                    style: _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+                    style: _thai(context, 13, FontWeight.w400,
+                        color: scheme.onSurfaceVariant, lineHeight: 21),
                   ),
                 ],
               ),
@@ -54,54 +58,60 @@ class HelpScreen extends StatelessWidget {
                 title: 'จัดการรหัสผ่าน',
                 subtitle: 'ไปที่หน้าสำหรับเปลี่ยนรหัสผ่าน',
                 onTap: () => Navigator.pushNamed(context, '/change-password'),
+                scheme: scheme,
               ),
               const SizedBox(height: 10),
               _HelpShortcutCard(
                 title: 'ดูบัตรนักศึกษา',
                 subtitle: 'ตรวจสอบข้อมูลบัญชีและบัตรนักศึกษา',
                 onTap: () => Navigator.pushNamed(context, '/profile'),
+                scheme: scheme,
               ),
               const SizedBox(height: 10),
               _HelpShortcutCard(
                 title: 'ดูข้อความแจ้งเตือน',
                 subtitle: 'เปิดรายการข้อความแจ้งเตือนทั้งหมด',
                 onTap: () => Navigator.pushNamed(context, '/notif'),
+                scheme: scheme,
               ),
               const SizedBox(height: 20),
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(18),
+                  border: isDark
+                      ? Border.all(color: scheme.outline.withValues(alpha: 0.2))
+                      : null,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'คำถามที่พบบ่อย',
-                      style: _thai(16, FontWeight.w600, _kInk, lineHeight: 26),
+                      style: _thai(context, 16, FontWeight.w600, lineHeight: 26),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       'ปิดการแจ้งเตือนได้ที่ไหน?',
-                      style: _thai(14, FontWeight.w500, _kInk, lineHeight: 22),
+                      style: _thai(context, 14, FontWeight.w500, lineHeight: 22),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       'กลับไปหน้าตั้งค่า แล้วแตะสวิตช์ด้านข้าง “การแจ้งเตือน” เพื่อเปิดหรือปิด',
-                      style:
-                          _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+                      style: _thai(context, 13, FontWeight.w400,
+                          color: scheme.onSurfaceVariant, lineHeight: 21),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       'ข้อมูลไม่ถูกต้อง ควรทำอย่างไร?',
-                      style: _thai(14, FontWeight.w500, _kInk, lineHeight: 22),
+                      style: _thai(context, 14, FontWeight.w500, lineHeight: 22),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       'ติดต่อหน่วยงานที่ดูแลข้อมูลนักศึกษาผ่านช่องทางทางการของมหาวิทยาลัย',
-                      style:
-                          _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+                      style: _thai(context, 13, FontWeight.w400,
+                          color: scheme.onSurfaceVariant, lineHeight: 21),
                     ),
                   ],
                 ),
@@ -114,15 +124,21 @@ class HelpScreen extends StatelessWidget {
   }
 }
 
-PreferredSizeWidget _buildHeader(BuildContext context, String title) {
+PreferredSizeWidget _buildHeader(
+  BuildContext context,
+  String title, {
+  required ColorScheme scheme,
+}) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: scheme.surface,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -142,7 +158,7 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(context, 21, FontWeight.w600)),
   );
 }
 
@@ -174,17 +190,19 @@ class _HelpShortcutCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final ColorScheme scheme;
 
   const _HelpShortcutCard({
     required this.title,
     required this.subtitle,
     required this.onTap,
+    required this.scheme,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: Theme.of(context).cardColor,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -196,12 +214,14 @@ class _HelpShortcutCard extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: _thai(15, FontWeight.w500, _kPrimary, lineHeight: 24),
+                style: _thai(context, 15, FontWeight.w500,
+                    color: _kPrimary, lineHeight: 24),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: _thai(12, FontWeight.w400, _kMuted, lineHeight: 19),
+                style: _thai(context, 12, FontWeight.w400,
+                    color: scheme.onSurfaceVariant, lineHeight: 19),
               ),
             ],
           ),

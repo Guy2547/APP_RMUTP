@@ -457,6 +457,16 @@ CREATE TABLE IF NOT EXISTS public.user_sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 25. ตารางโทเค็นรีเซ็ตรหัสผ่าน (Forgot / Change Password - ใช้ครั้งเดียว หมดอายุ 30 นาที)
+CREATE TABLE IF NOT EXISTS public.password_reset_tokens (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Indexes สำหรับเพิ่มความเร็วในการ Query
 CREATE INDEX IF NOT EXISTS idx_students_department ON public.students(department_id);
 CREATE INDEX IF NOT EXISTS idx_students_advisor ON public.students(advisor_id);
@@ -473,6 +483,8 @@ CREATE INDEX IF NOT EXISTS idx_notifications_student ON public.notifications(stu
 CREATE INDEX IF NOT EXISTS idx_audit_logs_target ON public.audit_logs(target_table, target_record_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON public.audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON public.user_sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON public.password_reset_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_hash ON public.password_reset_tokens(token_hash);
 
 -- =============================================================================
 -- ส่วนที่ 2: ฟังก์ชันความปลอดภัย PDPA Masking, Session Context, Audit Triggers & RPC
@@ -1123,6 +1135,66 @@ BEGIN
     END LOOP;
 
     RETURN v_updated_count;
+END;
+$$;
+
+-- =============================================================================
+-- ระบบลืม / เปลี่ยนรหัสผ่าน (Password Reset - CWE-287, CWE-613)
+-- =============================================================================
+
+-- ขอรีเซ็ตรหัสผ่าน: สร้างโทเค็นใช้ครั้งเดียว (ไม่เปิดเผยว่ามีอีเมลนี้หรือไม่ ป้องกัน user enumeration)
+CREATE OR REPLACE FUNCTION public.sp_request_password_reset(p_email TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID;
+    v_token TEXT;
+    v_hash TEXT;
+BEGIN
+    SELECT id INTO v_uid FROM public.users WHERE email = p_email AND is_active = TRUE;
+    
+    IF v_uid IS NOT NULL THEN
+        v_token := uuid_generate_v4()::TEXT;
+        v_hash := encode(digest(v_token, 'sha256'), 'hex');
+        
+        INSERT INTO public.password_reset_tokens (user_id, token_hash, expires_at)
+        VALUES (v_uid, v_hash, NOW() + INTERVAL '30 minutes');
+    END IF;
+END;
+$$;
+
+-- รีเซ็ตรหัสผ่านด้วยโทเค็นที่ส่งไปยังอีเมล
+CREATE OR REPLACE FUNCTION public.sp_reset_password(p_token TEXT, p_new_password TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID;
+    v_hash TEXT := encode(digest(p_token, 'sha256'), 'hex');
+BEGIN
+    SELECT user_id INTO v_uid
+    FROM public.password_reset_tokens
+    WHERE token_hash = v_hash
+      AND used_at IS NULL
+      AND expires_at > NOW();
+    
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'โทเค็นไม่ถูกต้องหรือหมดอายุแล้ว';
+    END IF;
+    
+    UPDATE public.users
+    SET password_hash = crypt(p_new_password, gen_salt('bf', 10)),
+        updated_at = NOW()
+    WHERE id = v_uid;
+    
+    UPDATE public.password_reset_tokens
+    SET used_at = NOW()
+    WHERE token_hash = v_hash;
 END;
 $$;
 

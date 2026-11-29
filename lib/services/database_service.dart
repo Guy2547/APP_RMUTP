@@ -33,10 +33,10 @@ class AuthenticatedUserSession {
     this.teacherId,
     required this.displayName,
     required this.subtitleInfo,
-    this.gpax = 3.42,
-    this.currentTermGpa = 3.55,
-    this.earnedCredits = 87,
-    this.totalCreditsRequired = 132,
+    this.gpax = 0.0,
+    this.currentTermGpa = 0.0,
+    this.earnedCredits = 0,
+    this.totalCreditsRequired = 0,
   });
 
   bool get isTeacher => role == 'teacher';
@@ -759,6 +759,7 @@ class DatabaseService {
     required String category,
     required String title,
     required String description,
+    String? teacherId, // กำหนดโดยอาจารย์/แอดมินภายหลังเท่านั้น ห้าม hardcode ค่าเริ่มต้น
   }) async {
     final code = '#RQ-${_generateUuid().substring(0, 8).toUpperCase()}';
     final newItem = RequestItem(
@@ -792,7 +793,8 @@ class DatabaseService {
                 'status_teacher': 'รออนุมัติ',
                 'chip_color_hex': '#FFC107',
                 'progress': 0.30,
-                'assigned_teacher_id': 'T-1024',
+                if (teacherId != null && teacherId.isNotEmpty)
+                  'assigned_teacher_id': teacherId,
               }),
             )
             .timeout(_timeout);
@@ -1088,9 +1090,9 @@ class DatabaseService {
   static StudentDeepProfile _defaultDeepProfile(String studentId) {
     return StudentDeepProfile(
       studentId: studentId,
-      fullNameTh: 'ผู้ใช้งานระบบ',
-      fullNameEn: 'System User',
-      universityEmail: '$studentId@example.ac.th',
+      fullNameTh: '-',
+      fullNameEn: '-',
+      universityEmail: '-',
       citizenId: 'x-xxxx-xxxxx-xx-x',
       birthDate: '-',
       bloodGroup: '-',
@@ -1098,7 +1100,7 @@ class DatabaseService {
       campus: '-',
       departmentNameTh: '-',
       degreeNameTh: '-',
-      yearLevel: 1,
+      yearLevel: 0,
       gpax: 0.0,
       currentTermGpa: 0.0,
       creditsProgressLabel: '0/0',

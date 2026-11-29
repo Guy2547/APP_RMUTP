@@ -1,25 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kScreenBg = Color(0xFFF7F6FA);
-const Color _kTint = Color(0xFFF2ECFA);
-const Color _kBorder = Color(0xFFD9D9D9);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kFieldText = Color(0xFF1E1E1E);
-const Color _kPlaceholder = Color(0xFFB3B3B3);
-const Color _kSubtle = Color(0xFF303030);
-const Color _kOnBrand = Color(0xFFF5F5F5);
+const Color _kPrimary = Color(0xFF4A148C); // สีแบรนด์คงที่
 
-TextStyle _thai(double size, FontWeight weight, Color color, {double? height}) =>
-    GoogleFonts.notoSansThai(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: height,
-    );
+TextStyle _thai(
+  BuildContext context,
+  double size,
+  FontWeight weight, {
+  Color? color,
+  double? height,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return GoogleFonts.notoSansThai(
+    fontSize: size,
+    fontWeight: weight,
+    color: color ?? scheme.onSurface,
+    height: height,
+  );
+}
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -39,7 +39,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   void _reset() {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('ส่งลิงก์รีเซ็ตรหัสผ่านแล้ว', style: _thai(14, FontWeight.w400, Colors.white))),
+      SnackBar(
+        content: Text('ส่งลิงก์รีเซ็ตรหัสผ่านแล้ว',
+            style: _thai(context, 14, FontWeight.w400,
+                color: Theme.of(context).colorScheme.onSurface)),
+      ),
     );
     Navigator.pop(context);
   }
@@ -48,16 +52,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: _kScreenBg,
+      backgroundColor: scheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: scheme.surface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         toolbarHeight: 50,
         centerTitle: true,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        systemOverlayStyle: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         leadingWidth: 64,
         leading: Align(
           alignment: Alignment.centerLeft,
@@ -77,7 +84,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
         ),
-        title: Text('กู้คืนรหัสผ่าน', style: _thai(21, FontWeight.w600, _kInk)),
+        title: Text('กู้คืนรหัสผ่าน',
+            style: _thai(context, 21, FontWeight.w600)),
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -90,14 +98,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 32),
-                    _buildIntro(),
+                    _buildIntro(context, scheme, isDark),
                     const SizedBox(height: 30),
-                    _buildForm(),
+                    _buildForm(context, scheme, isDark),
                     const SizedBox(height: 34),
-                    _buildGuidance(),
+                    _buildGuidance(context, scheme, isDark),
                     const Spacer(),
                     const SizedBox(height: 32),
-                    _buildReturnToLogin(),
+                    _buildReturnToLogin(context, scheme),
                     const SizedBox(height: 12),
                   ],
                 ),
@@ -109,7 +117,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  Widget _buildIntro() {
+  Widget _buildIntro(BuildContext context, ColorScheme scheme, bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -119,10 +127,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: _kTint,
+                color: scheme.surfaceContainerHighest
+                    .withValues(alpha: isDark ? 0.2 : 1.0),
                 borderRadius: BorderRadius.circular(22),
               ),
-              child: const Icon(Icons.lock_outline_rounded, color: _kPrimary, size: 34),
+              child: const Icon(Icons.lock_outline_rounded,
+                  color: _kPrimary, size: 34),
             ),
             const SizedBox(width: 20),
             Column(
@@ -133,7 +143,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   style: GoogleFonts.inter(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    color: _kPrimary,
+                    color: scheme.primary,
                     height: 1.5,
                   ),
                 ),
@@ -142,7 +152,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   style: GoogleFonts.inter(
                     fontSize: 9,
                     fontWeight: FontWeight.w600,
-                    color: _kMuted,
+                    color: scheme.onSurfaceVariant,
                     height: 1.5,
                   ),
                 ),
@@ -151,46 +161,52 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ],
         ),
         const SizedBox(height: 22),
-        Text('ลืมรหัสผ่าน?', style: _thai(27, FontWeight.w600, _kInk, height: 1.5)),
+        Text('ลืมรหัสผ่าน?',
+            style: _thai(context, 27, FontWeight.w600, height: 1.5)),
         const SizedBox(height: 6),
         Text(
           'กรอกอีเมลที่ลงทะเบียนไว้กับมหาวิทยาลัย\nเพื่อรับลิงก์สำหรับตั้งรหัสผ่านใหม่',
-          style: _thai(13, FontWeight.w400, _kMuted, height: 1.5),
+          style: _thai(context, 13, FontWeight.w400,
+              color: scheme.onSurfaceVariant, height: 1.5),
         ),
       ],
     );
   }
 
-  Widget _buildForm() {
+  Widget _buildForm(BuildContext context, ColorScheme scheme, bool isDark) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kBorder),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('อีเมลที่ลงทะเบียน', style: _thai(14, FontWeight.w400, _kFieldText, height: 1.4)),
+          Text('อีเมลที่ลงทะเบียน',
+              style: _thai(context, 14, FontWeight.w400, height: 1.4)),
           const SizedBox(height: 8),
           TextField(
             controller: _emailCtrl,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _reset(),
-            cursorColor: _kPrimary,
-            style: _thai(14, FontWeight.w400, _kFieldText),
+            cursorColor: scheme.primary,
+            style: _thai(context, 14, FontWeight.w400),
             decoration: InputDecoration(
               hintText: 'กรอกอีเมลของคุณ',
-              hintStyle: _thai(14, FontWeight.w400, _kPlaceholder),
+              hintStyle: _thai(context, 14, FontWeight.w400,
+                  color: scheme.onSurfaceVariant),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: scheme.surfaceContainerHighest
+                  .withValues(alpha: isDark ? 0.15 : 0.5),
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              border: _fieldBorder(_kBorder),
-              enabledBorder: _fieldBorder(_kBorder),
-              focusedBorder: _fieldBorder(_kPrimary, width: 1.5),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: _fieldBorder(scheme.outline.withValues(alpha: 0.5)),
+              enabledBorder: _fieldBorder(scheme.outline.withValues(alpha: 0.5)),
+              focusedBorder: _fieldBorder(scheme.primary, width: 1.5),
             ),
           ),
           const SizedBox(height: 24),
@@ -200,23 +216,29 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               TextButton(
                 onPressed: _back,
                 style: TextButton.styleFrom(
-                  foregroundColor: _kSubtle,
+                  foregroundColor: scheme.onSurfaceVariant,
                   padding: const EdgeInsets.all(12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                 ),
-                child: Text('ยกเลิก', style: _thai(14, FontWeight.w500, _kSubtle)),
+                child: Text('ยกเลิก',
+                    style: _thai(context, 14, FontWeight.w500,
+                        color: scheme.onSurfaceVariant)),
               ),
               const SizedBox(width: 16),
               ElevatedButton(
                 onPressed: _reset,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _kPrimary,
-                  foregroundColor: _kOnBrand,
+                  backgroundColor: scheme.primary,
+                  foregroundColor: context.onBrand,
                   elevation: 0,
                   padding: const EdgeInsets.all(12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
-                child: Text('ส่งลิงก์รีเซ็ตรหัสผ่าน', style: _thai(14, FontWeight.w600, _kOnBrand)),
+                child: Text('ส่งลิงก์รีเซ็ตรหัสผ่าน',
+                    style: _thai(context, 14, FontWeight.w600,
+                        color: context.onBrand)),
               ),
             ],
           ),
@@ -225,24 +247,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  OutlineInputBorder _fieldBorder(Color color, {double width = 1}) => OutlineInputBorder(
+  OutlineInputBorder _fieldBorder(Color color, {double width = 1}) =>
+      OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: color, width: width),
       );
 
-  Widget _buildGuidance() {
+  Widget _buildGuidance(BuildContext context, ColorScheme scheme, bool isDark) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
       decoration: BoxDecoration(
-        color: _kTint,
+        color: scheme.surfaceContainerHighest
+            .withValues(alpha: isDark ? 0.2 : 1.0),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 3),
-            child: Icon(Icons.info_outline_rounded, color: _kPrimary, size: 20),
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Icon(Icons.info_outline_rounded,
+                color: scheme.primary, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -251,12 +276,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               children: [
                 Text(
                   'ไม่พบอีเมลรีเซ็ตรหัสผ่าน?',
-                  style: _thai(13, FontWeight.w600, _kPrimary, height: 1.5),
+                  style: _thai(context, 13, FontWeight.w600,
+                      color: scheme.primary, height: 1.5),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'ตรวจสอบโฟลเดอร์สแปมหรืออีเมลขยะ\nหากเข้าใช้อีเมลไม่ได้ กรุณาติดต่อศูนย์ IT',
-                  style: _thai(11, FontWeight.w400, _kMuted, height: 1.5),
+                  style: _thai(context, 11, FontWeight.w400,
+                      color: scheme.onSurfaceVariant, height: 1.5),
                 ),
               ],
             ),
@@ -266,17 +293,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 
-  Widget _buildReturnToLogin() {
+  Widget _buildReturnToLogin(BuildContext context, ColorScheme scheme) {
     return Column(
       children: [
-        Text('จำรหัสผ่านได้แล้ว?', style: _thai(12, FontWeight.w400, _kMuted, height: 1.5)),
+        Text('จำรหัสผ่านได้แล้ว?',
+            style: _thai(context, 12, FontWeight.w400,
+                color: scheme.onSurfaceVariant, height: 1.5)),
         TextButton(
           onPressed: _back,
           style: TextButton.styleFrom(
-            foregroundColor: _kPrimary,
+            foregroundColor: scheme.primary,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           ),
-          child: Text('กลับไปเข้าสู่ระบบ', style: _thai(14, FontWeight.w600, _kPrimary, height: 1.5)),
+          child: Text('กลับไปเข้าสู่ระบบ',
+              style: _thai(context, 14, FontWeight.w600,
+                  color: scheme.primary, height: 1.5)),
         ),
       ],
     );

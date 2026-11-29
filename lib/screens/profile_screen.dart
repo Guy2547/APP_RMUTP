@@ -3,15 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_database_provider.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
 const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
 const Color _kOnPrimaryMuted = Color(0xFFE5D6F8);
-const Color _kAvatarBg = Color(0xFFF2ECFA);
-const Color _kBadgeBg = Color(0xFFF1ECF8);
-const Color _kDivider = Color(0xFFEEE9F3);
 
 TextStyle _thai(double size, FontWeight weight, Color color) =>
     GoogleFonts.notoSansThai(
@@ -78,7 +73,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final info = buildStudentCardInfo(db);
 
     return Scaffold(
-      backgroundColor: _kBg,
+      backgroundColor: context.appBg,
       appBar: _buildHeader(context, 'บัตรนักศึกษา'),
       body: SafeArea(
         top: false,
@@ -104,13 +99,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 PreferredSizeWidget _buildHeader(BuildContext context, String title) {
   return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
+    backgroundColor: context.cardBg,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
     toolbarHeight: 50,
     centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
+    systemOverlayStyle: context.isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
     leadingWidth: 64,
     leading: Align(
       alignment: Alignment.centerLeft,
@@ -119,29 +116,33 @@ PreferredSizeWidget _buildHeader(BuildContext context, String title) {
         child: InkWell(
           onTap: () => Navigator.pop(context),
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: 28,
               height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+              child: CustomPaint(
+                painter: _BackChevronPainter(color: context.brand),
+              ),
             ),
           ),
         ),
       ),
     ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
+    title: Text(title, style: _thai(21, FontWeight.w600, context.ink)),
   );
 }
 
 class _BackChevronPainter extends CustomPainter {
-  const _BackChevronPainter();
+  final Color color;
+
+  const _BackChevronPainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 28, size.height / 28);
     final paint = Paint()
-      ..color = _kPrimary
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round
@@ -155,7 +156,8 @@ class _BackChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BackChevronPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _StudentIdCard extends StatelessWidget {
@@ -167,7 +169,7 @@ class _StudentIdCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
@@ -233,21 +235,21 @@ class _StudentIdCard extends StatelessWidget {
                           height: 27,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
-                            color: _kBadgeBg,
+                            color: context.softSurface,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.check_rounded,
                                 size: 14,
-                                color: _kPrimary,
+                                color: context.brand,
                               ),
                               const SizedBox(width: 5),
                               Text(
                                 'ใช้งานได้',
-                                style: _thai(11, FontWeight.w500, _kPrimary),
+                                style: _thai(11, FontWeight.w500, context.brand),
                               ),
                             ],
                           ),
@@ -257,29 +259,29 @@ class _StudentIdCard extends StatelessWidget {
                     const SizedBox(height: 22),
                     Text(
                       info.displayName,
-                      style: _inter(22, FontWeight.w600, _kInk),
+                      style: _inter(22, FontWeight.w600, context.ink),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       info.studentId,
-                      style: _inter(15, FontWeight.w500, _kPrimary),
+                      style: _inter(15, FontWeight.w500, context.brand),
                     ),
                     const SizedBox(height: 15),
-                    const Divider(height: 1, thickness: 1, color: _kDivider),
+                    Divider(height: 1, thickness: 1, color: context.line),
                     const SizedBox(height: 15),
                     Text(
                       'FACULTY',
                       style: _inter(
                         9,
                         FontWeight.w600,
-                        _kMuted,
+                        context.muted,
                         letterSpacing: 0.4,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       info.faculty,
-                      style: _inter(14, FontWeight.w500, _kInk),
+                      style: _inter(14, FontWeight.w500, context.ink),
                     ),
                     const SizedBox(height: 11),
                     Text(
@@ -287,14 +289,14 @@ class _StudentIdCard extends StatelessWidget {
                       style: _inter(
                         9,
                         FontWeight.w600,
-                        _kMuted,
+                        context.muted,
                         letterSpacing: 0.4,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       info.major,
-                      style: _inter(14, FontWeight.w500, _kInk),
+                      style: _inter(14, FontWeight.w500, context.ink),
                     ),
                     const SizedBox(height: 4),
                   ],
@@ -309,9 +311,9 @@ class _StudentIdCard extends StatelessWidget {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                color: _kAvatarBg,
+                color: context.softSurface,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 5),
+                border: Border.all(color: context.cardBg, width: 5),
               ),
               child: const Center(
                 child: Icon(
@@ -339,21 +341,21 @@ class _CampusAccessCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(19, 14, 19, 18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kDivider, width: 1),
+        border: Border.all(color: context.line, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'สแกนเพื่อเข้าใช้งาน',
-            style: _thai(16, FontWeight.w600, _kInk),
+            style: _thai(16, FontWeight.w600, context.ink),
           ),
           const SizedBox(height: 4),
           Text(
             'อาคารเรียน · ห้องสมุด · บริการในมหาวิทยาลัย',
-            style: _thai(10.5, FontWeight.w400, _kMuted),
+            style: _thai(10.5, FontWeight.w400, context.muted),
           ),
           const SizedBox(height: 16),
           Row(
@@ -362,15 +364,17 @@ class _CampusAccessCard extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    const SizedBox(
+                    SizedBox(
                       height: 60,
                       width: double.infinity,
-                      child: CustomPaint(painter: _BarcodePainter()),
+                      child: CustomPaint(
+                        painter: _BarcodePainter(color: context.ink),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       studentId,
-                      style: _inter(12, FontWeight.w500, _kInk),
+                      style: _inter(12, FontWeight.w500, context.ink),
                     ),
                     const SizedBox(height: 16),
                     Text(
@@ -378,7 +382,7 @@ class _CampusAccessCard extends StatelessWidget {
                       style: _inter(
                         9,
                         FontWeight.w500,
-                        _kMuted,
+                        context.muted,
                         letterSpacing: 0.4,
                       ),
                     ),
@@ -389,14 +393,16 @@ class _CampusAccessCard extends StatelessWidget {
                 width: 1,
                 height: 91,
                 margin: const EdgeInsets.symmetric(horizontal: 14),
-                color: _kDivider,
+                color: context.line,
               ),
               Column(
                 children: [
-                  const SizedBox(
+                  SizedBox(
                     width: 108,
                     height: 108,
-                    child: CustomPaint(painter: _QrCodePainter()),
+                    child: CustomPaint(
+                      painter: _QrCodePainter(color: context.ink),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -404,7 +410,7 @@ class _CampusAccessCard extends StatelessWidget {
                     style: _inter(
                       9,
                       FontWeight.w500,
-                      _kMuted,
+                      context.muted,
                       letterSpacing: 0.4,
                     ),
                   ),
@@ -435,15 +441,15 @@ class _BrightnessControlCard extends StatelessWidget {
         height: 64,
         padding: const EdgeInsets.symmetric(horizontal: 17),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardBg,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.wb_sunny_outlined,
               size: 22,
-              color: _kPrimary,
+              color: context.brand,
             ),
             const SizedBox(width: 13),
             Expanded(
@@ -453,11 +459,11 @@ class _BrightnessControlCard extends StatelessWidget {
                 children: [
                   Text(
                     'เพิ่มความสว่าง',
-                    style: _thai(14, FontWeight.w500, _kInk),
+                    style: _thai(14, FontWeight.w500, context.ink),
                   ),
                   Text(
                     'ช่วยให้เครื่องอ่านสแกนได้ง่ายขึ้น',
-                    style: _thai(10, FontWeight.w400, _kMuted),
+                    style: _thai(10, FontWeight.w400, context.muted),
                   ),
                 ],
               ),
@@ -468,7 +474,7 @@ class _BrightnessControlCard extends StatelessWidget {
               height: 28,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                color: value ? _kPrimary : const Color(0xFFD8D1E2),
+                color: value ? _kPrimary : context.softSurface,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: AnimatedAlign(
@@ -494,7 +500,9 @@ class _BrightnessControlCard extends StatelessWidget {
 }
 
 class _BarcodePainter extends CustomPainter {
-  const _BarcodePainter();
+  final Color color;
+
+  const _BarcodePainter({required this.color});
 
   // Code 128-style bar/space widths (ลายที่ใช้แสดงผลเท่านั้น)
   static const List<int> _pattern = [
@@ -507,7 +515,7 @@ class _BarcodePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFF15101D);
+    final paint = Paint()..color = color;
     final totalUnits = _pattern.fold<int>(0, (sum, w) => sum + w);
     final unitWidth = size.width / totalUnits;
     double x = 0;
@@ -521,11 +529,14 @@ class _BarcodePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BarcodePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _QrCodePainter extends CustomPainter {
-  const _QrCodePainter();
+  final Color color;
+
+  const _QrCodePainter({required this.color});
 
   static const int _gridSize = 21;
 
@@ -555,7 +566,7 @@ class _QrCodePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFF15101D);
+    final paint = Paint()..color = color;
     final cell = size.width / _gridSize;
     for (int r = 0; r < _gridSize; r++) {
       final row = _matrix[r];
@@ -571,5 +582,6 @@ class _QrCodePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _QrCodePainter oldDelegate) =>
+      oldDelegate.color != color;
 }

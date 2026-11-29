@@ -4,15 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_database_provider.dart';
 
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kBackground = Color(0xFFF7F6FA);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kFieldBorder = Color(0xFFDED6E8);
-const Color _kDivider = Color(0xFFE1DAE8);
-const Color _kOutlineButtonBorder = Color(0xFFD6C6E5);
-const Color _kButtonBorder = Color(0xFF2C2C2C);
-const Color _kOnPrimary = Color(0xFFF5F5F5);
+const Color _kPrimary = Color(0xFF4A148C); // สีแบรนด์คงที่
 
 const String _kLogoAsset = 'assets/images/rmutp_logo.png';
 
@@ -35,27 +27,29 @@ const double _kCaptionTop = 176;
 enum _LineIconKind { studentId, lock, eye, eyeOff }
 
 class _LineIcon extends StatelessWidget {
-  const _LineIcon(this.kind);
+  const _LineIcon(this.kind, {required this.scheme});
 
   final _LineIconKind kind;
+  final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
         size: const Size(20, 20),
-        painter: _LineIconPainter(kind),
+        painter: _LineIconPainter(kind, scheme: scheme),
       );
 }
 
 class _LineIconPainter extends CustomPainter {
-  const _LineIconPainter(this.kind);
+  const _LineIconPainter(this.kind, {required this.scheme});
 
   final _LineIconKind kind;
+  final ColorScheme scheme;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 20, size.height / 20);
     final paint = Paint()
-      ..color = _kMuted
+      ..color = scheme.onSurfaceVariant
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.41667
       ..strokeCap = StrokeCap.round
@@ -164,25 +158,30 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  TextStyle _thai(double size, FontWeight weight, Color color, double lineHeight) =>
-      GoogleFonts.notoSansThai(
-        fontSize: size,
-        fontWeight: weight,
-        color: color,
-        height: lineHeight / size,
-      );
+  TextStyle _thai(double size, FontWeight weight, {Color? color, required double lineHeight}) {
+    final scheme = Theme.of(context).colorScheme;
+    return GoogleFonts.notoSansThai(
+      fontSize: size,
+      fontWeight: weight,
+      color: color ?? scheme.onSurface,
+      height: lineHeight / size,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: _kBackground,
+        backgroundColor: scheme.surface,
         body: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeader(context),
+              _buildHeader(context, scheme: scheme),
               Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 450),
@@ -190,7 +189,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     top: false,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(24, 20, 24, 35),
-                      child: _buildForm(context),
+                      child: _buildForm(context, scheme: scheme),
                     ),
                   ),
                 ),
@@ -202,10 +201,10 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, {required ColorScheme scheme}) {
     final topInset = MediaQuery.paddingOf(context).top;
     return Container(
-      color: Colors.white,
+      color: scheme.surface,
       height: topInset + _kHeaderBelowStatusBar,
       width: double.infinity,
       child: Stack(
@@ -233,7 +232,7 @@ class _LoginScreenState extends State<LoginScreen> {
               style: GoogleFonts.inter(
                 fontSize: 9,
                 fontWeight: FontWeight.w600,
-                color: _kMuted,
+                color: scheme.onSurfaceVariant,
                 height: 13.5 / 9,
               ),
             ),
@@ -243,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildForm(BuildContext context) {
+  Widget _buildForm(BuildContext context, {required ColorScheme scheme}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -253,30 +252,31 @@ class _LoginScreenState extends State<LoginScreen> {
             fontSize: 28,
             fontWeight: FontWeight.w700,
             height: 42 / 28,
-            color: _kInk,
+            color: scheme.onSurface,
           ),
         ),
         const SizedBox(height: 3),
         Text(
           'เข้าสู่ระบบบริการนักศึกษา RMUTP',
-          style: _thai(13, FontWeight.w400, _kMuted, 20),
+          style: _thai(13, FontWeight.w400, color: scheme.onSurfaceVariant, lineHeight: 20),
         ),
         const SizedBox(height: 18),
-        _label('ชื่อผู้ใช้'),
+        _label('ชื่อผู้ใช้', scheme: scheme),
         const SizedBox(height: 7),
         _field(
-          icon: const _LineIcon(_LineIconKind.studentId),
+          icon: _LineIcon(_LineIconKind.studentId, scheme: scheme),
           hint: 'รหัสนักศึกษา',
           controller: _usernameCtrl,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.username],
+          scheme: scheme,
         ),
         const SizedBox(height: 21),
-        _label('รหัสผ่าน'),
+        _label('รหัสผ่าน', scheme: scheme),
         const SizedBox(height: 7),
         _field(
-          icon: const _LineIcon(_LineIconKind.lock),
+          icon: _LineIcon(_LineIconKind.lock, scheme: scheme),
           hint: 'รหัสบัตรประชาชน',
           controller: _passwordCtrl,
           obscure: _obscure,
@@ -289,8 +289,10 @@ class _LoginScreenState extends State<LoginScreen> {
             constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             icon: _LineIcon(
               _obscure ? _LineIconKind.eye : _LineIconKind.eyeOff,
+              scheme: scheme,
             ),
           ),
+          scheme: scheme,
         ),
         const SizedBox(height: 15),
         Align(
@@ -298,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: TextButton(
             onPressed: () => Navigator.pushNamed(context, '/forgot-password'),
             style: TextButton.styleFrom(
-              foregroundColor: Colors.black,
+              foregroundColor: scheme.onSurface,
               padding: EdgeInsets.zero,
               minimumSize: const Size(0, 18),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -306,7 +308,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             child: Text(
               'ลืมรหัสผ่าน?',
-              style: _thai(12, FontWeight.w500, Colors.black, 18),
+              style: _thai(12, FontWeight.w500, color: scheme.onSurface, lineHeight: 18),
             ),
           ),
         ),
@@ -317,17 +319,16 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: () => _handleLogin(context),
             style: ElevatedButton.styleFrom(
               backgroundColor: _kPrimary,
-              foregroundColor: _kOnPrimary,
+              foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.all(8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: _kButtonBorder),
               ),
             ),
             child: Text(
               'เข้าสู่ระบบ',
-              style: _thai(15, FontWeight.w600, _kOnPrimary, 22),
+              style: _thai(15, FontWeight.w600, color: Colors.white, lineHeight: 22),
             ),
           ),
         ),
@@ -335,12 +336,12 @@ class _LoginScreenState extends State<LoginScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(child: Container(height: 1, color: _kDivider)),
+            Expanded(child: Container(height: 1, color: Theme.of(context).dividerColor)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 23),
-              child: Text('หรือ', style: _thai(11, FontWeight.w400, _kMuted, 17)),
+              child: Text('หรือ', style: _thai(11, FontWeight.w400, color: scheme.onSurfaceVariant, lineHeight: 17)),
             ),
-            Expanded(child: Container(height: 1, color: _kDivider)),
+            Expanded(child: Container(height: 1, color: Theme.of(context).dividerColor)),
           ],
         ),
         const SizedBox(height: 19),
@@ -349,14 +350,14 @@ class _LoginScreenState extends State<LoginScreen> {
           child: OutlinedButton(
             onPressed: () => _handleLogin(context),
             style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.white,
+              backgroundColor: Theme.of(context).cardColor,
               foregroundColor: _kPrimary,
-              side: const BorderSide(color: _kOutlineButtonBorder),
+              side: BorderSide(color: scheme.outline),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
             child: Text(
               'เข้าสู่ระบบด้วย RMUTP',
-              style: _thai(14, FontWeight.w600, _kPrimary, 21),
+              style: _thai(14, FontWeight.w600, color: _kPrimary, lineHeight: 21),
             ),
           ),
         ),
@@ -364,16 +365,16 @@ class _LoginScreenState extends State<LoginScreen> {
         Center(
           child: Text(
             'มหาวิทยาลัยเทคโนโลยีราชมงคลพระนคร',
-            style: _thai(10, FontWeight.w400, _kMuted, 15),
+            style: _thai(10, FontWeight.w400, color: scheme.onSurfaceVariant, lineHeight: 15),
           ),
         ),
       ],
     );
   }
 
-  Widget _label(String text) => SizedBox(
+  Widget _label(String text, {required ColorScheme scheme}) => SizedBox(
         height: 20,
-        child: Text(text, style: _thai(13, FontWeight.w500, _kInk, 19.5)),
+        child: Text(text, style: _thai(13, FontWeight.w500, color: scheme.onSurface, lineHeight: 19.5)),
       );
 
   Widget _field({
@@ -385,15 +386,15 @@ class _LoginScreenState extends State<LoginScreen> {
     TextInputType? keyboardType,
     TextInputAction? textInputAction,
     Iterable<String>? autofillHints,
+    required ColorScheme scheme,
   }) {
-    final style = _thai(14, FontWeight.w400, _kInk, 21);
     return Container(
       height: 54,
       padding: EdgeInsets.only(left: 15, right: suffix != null ? 5 : 15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _kFieldBorder),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: [
@@ -406,11 +407,11 @@ class _LoginScreenState extends State<LoginScreen> {
               keyboardType: keyboardType,
               textInputAction: textInputAction,
               autofillHints: autofillHints,
-              style: style,
+              style: _thai(14, FontWeight.w400, color: scheme.onSurface, lineHeight: 21),
               cursorColor: _kPrimary,
               decoration: InputDecoration(
                 hintText: hint,
-                hintStyle: style.copyWith(color: _kMuted),
+                hintStyle: _thai(14, FontWeight.w400, color: scheme.onSurfaceVariant, lineHeight: 21),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,

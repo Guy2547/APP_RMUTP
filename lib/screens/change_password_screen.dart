@@ -1,27 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../widgets/app_palette.dart';
 
-const Color _kBg = Color(0xFFF7F6FA);
-const Color _kPrimary = Color(0xFF4A148C);
-const Color _kInk = Color(0xFF21172F);
-const Color _kMuted = Color(0xFF756B80);
-const Color _kInputBg = Color(0xFFF9F8FC);
-const Color _kInputBorder = Color(0xFFE3D5EE);
-const Color _kNoteBg = Color(0xFFF1EBF9);
+const Color _kPrimary = Color(0xFF4A148C); // สีแบรนด์คงที่ (เหมือน Facebook ยังน้ำเงินในโหมดมืด)
 
 TextStyle _thai(
+  BuildContext context,
   double size,
-  FontWeight weight,
-  Color color, {
+  FontWeight weight, {
+  Color? color,
   double? lineHeight,
-}) =>
-    GoogleFonts.notoSansThai(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: lineHeight != null ? lineHeight / size : 1.45,
-    );
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return GoogleFonts.notoSansThai(
+    fontSize: size,
+    fontWeight: weight,
+    color: color ?? scheme.onSurface,
+    height: lineHeight != null ? lineHeight / size : 1.45,
+  );
+}
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -48,7 +46,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       SnackBar(
         content: Text(
           'บันทึกรหัสผ่านใหม่เรียบร้อยแล้ว (ตัวอย่าง)',
-          style: _thai(13, FontWeight.w400, Colors.white),
+          style: _thai(context, 13, FontWeight.w400, color: context.onBrand),
         ),
         backgroundColor: _kPrimary,
       ),
@@ -58,9 +56,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: _kBg,
-      appBar: _buildHeader(context, 'เปลี่ยนรหัสผ่าน'),
+      backgroundColor: scheme.surface,
+      appBar: _buildHeader(context, 'เปลี่ยนรหัสผ่าน', scheme: scheme),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -73,12 +74,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 children: [
                   Text(
                     'ตั้งรหัสผ่านใหม่',
-                    style: _thai(22, FontWeight.w600, _kInk, lineHeight: 35),
+                    style: _thai(context, 22, FontWeight.w600, lineHeight: 35),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'ใช้รหัสผ่านที่คาดเดายากและไม่ซ้ำกับบัญชีอื่น',
-                    style: _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+                    style: _thai(context, 13, FontWeight.w400,
+                        color: scheme.onSurfaceVariant, lineHeight: 21),
                   ),
                 ],
               ),
@@ -86,8 +88,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(18),
+                  border: isDark
+                      ? Border.all(color: scheme.outline.withValues(alpha: 0.2))
+                      : null,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,6 +102,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       hint: 'กรอกรหัสผ่านปัจจุบัน',
                       controller: _currentCtrl,
                       textInputAction: TextInputAction.next,
+                      scheme: scheme,
                     ),
                     const SizedBox(height: 18),
                     _PasswordField(
@@ -104,6 +110,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       hint: 'กรอกรหัสผ่านใหม่',
                       controller: _newCtrl,
                       textInputAction: TextInputAction.next,
+                      scheme: scheme,
                     ),
                     const SizedBox(height: 18),
                     _PasswordField(
@@ -111,12 +118,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       hint: 'กรอกรหัสผ่านใหม่อีกครั้ง',
                       controller: _confirmCtrl,
                       textInputAction: TextInputAction.done,
+                      scheme: scheme,
                     ),
                     const SizedBox(height: 18),
                     Text(
                       'แนะนำให้ใช้อักษร ตัวเลข และสัญลักษณ์ร่วมกัน',
-                      style:
-                          _thai(12, FontWeight.w400, _kMuted, lineHeight: 19),
+                      style: _thai(context, 12, FontWeight.w400,
+                          color: scheme.onSurfaceVariant, lineHeight: 19),
                     ),
                   ],
                 ),
@@ -137,8 +145,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   ),
                   child: Text(
                     'บันทึก (ตัวอย่าง)',
-                    style: _thai(15, FontWeight.w600, Colors.white,
-                        lineHeight: 24),
+                    style: _thai(context, 15, FontWeight.w600,
+                        color: Colors.white, lineHeight: 24),
                   ),
                 ),
               ),
@@ -146,12 +154,14 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: _kNoteBg,
+                  color: scheme.surfaceContainerHighest
+                      .withValues(alpha: isDark ? 0.15 : 1.0),
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Text(
                   'หน้าตัวอย่างสำหรับทดสอบการนำทาง\nยังไม่รับหรือบันทึกรหัสผ่านจริง',
-                  style: _thai(12, FontWeight.w400, _kPrimary, lineHeight: 19),
+                  style: _thai(context, 12, FontWeight.w400,
+                      color: _kPrimary, lineHeight: 19),
                 ),
               ),
             ],
@@ -160,38 +170,44 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       ),
     );
   }
-}
 
-PreferredSizeWidget _buildHeader(BuildContext context, String title) {
-  return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
-    elevation: 0,
-    scrolledUnderElevation: 0,
-    toolbarHeight: 50,
-    centerTitle: true,
-    systemOverlayStyle: SystemUiOverlayStyle.dark,
-    leadingWidth: 64,
-    leading: Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 16),
-        child: InkWell(
-          onTap: () => Navigator.pop(context),
-          borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.all(8),
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child: CustomPaint(painter: _BackChevronPainter()),
+  PreferredSizeWidget _buildHeader(
+    BuildContext context,
+    String title, {
+    required ColorScheme scheme,
+  }) {
+    return AppBar(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      toolbarHeight: 50,
+      centerTitle: true,
+      systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      leadingWidth: 64,
+      leading: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: InkWell(
+            onTap: () => Navigator.pop(context),
+            borderRadius: BorderRadius.circular(20),
+            child: const Padding(
+              padding: EdgeInsets.all(8),
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: CustomPaint(painter: _BackChevronPainter()),
+              ),
             ),
           ),
         ),
       ),
-    ),
-    title: Text(title, style: _thai(21, FontWeight.w600, _kInk)),
-  );
+      title: Text(title, style: _thai(context, 21, FontWeight.w600)),
+    );
+  }
 }
 
 class _BackChevronPainter extends CustomPainter {
@@ -223,12 +239,14 @@ class _PasswordField extends StatelessWidget {
   final String hint;
   final TextEditingController controller;
   final TextInputAction textInputAction;
+  final ColorScheme scheme;
 
   const _PasswordField({
     required this.label,
     required this.hint,
     required this.controller,
     required this.textInputAction,
+    required this.scheme,
   });
 
   @override
@@ -238,7 +256,7 @@ class _PasswordField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: _thai(14, FontWeight.w500, _kInk, lineHeight: 22),
+          style: _thai(context, 14, FontWeight.w500, lineHeight: 22),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -246,25 +264,26 @@ class _PasswordField extends StatelessWidget {
           obscureText: true,
           textInputAction: textInputAction,
           cursorColor: _kPrimary,
-          style: _thai(13, FontWeight.w400, _kInk, lineHeight: 21),
+          style: _thai(context, 13, FontWeight.w400, lineHeight: 21),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: _thai(13, FontWeight.w400, _kMuted, lineHeight: 21),
+            hintStyle: _thai(context, 13, FontWeight.w400,
+                color: scheme.onSurfaceVariant, lineHeight: 21),
             filled: true,
-            fillColor: _kInputBg,
+            fillColor: Theme.of(context).cardColor,
             isDense: true,
             contentPadding: const EdgeInsets.all(12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kInputBorder, width: 1),
+              borderSide: BorderSide(color: scheme.outline, width: 1),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kInputBorder, width: 1),
+              borderSide: BorderSide(color: scheme.outline, width: 1),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kPrimary, width: 1.5),
+              borderSide: BorderSide(color: _kPrimary, width: 1.5),
             ),
           ),
         ),

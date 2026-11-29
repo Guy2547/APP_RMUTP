@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_palette.dart';
 
 class RolePill extends StatelessWidget {
   final String label;
@@ -20,10 +21,10 @@ class RolePill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: active ? kGold : Colors.white,
+          color: active ? kGold : context.cardBg,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: active ? kGold : kBorderLight,
+            color: active ? kGold : context.line,
           ),
         ),
         alignment: Alignment.center,
@@ -32,7 +33,7 @@ class RolePill extends StatelessWidget {
           style: AppText.kanit(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: active ? kDark : kMid,
+            color: active ? kDark : context.ink,
           ),
         ),
       ),

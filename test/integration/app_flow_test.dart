@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:rmutp_campus_app/main.dart';
 import 'package:rmutp_campus_app/providers/app_database_provider.dart';
 import 'package:rmutp_campus_app/providers/role_provider.dart';
+import 'package:rmutp_campus_app/providers/theme_provider.dart';
 import 'package:rmutp_campus_app/screens/grades_screen.dart';
 import 'package:rmutp_campus_app/screens/home_screen.dart';
 import 'package:rmutp_campus_app/screens/login_screen.dart';
@@ -17,6 +18,7 @@ Widget _buildTestApp(AppDatabaseProvider db) {
     providers: [
       ChangeNotifierProvider(create: (_) => RoleProvider()),
       ChangeNotifierProvider<AppDatabaseProvider>.value(value: db),
+      ChangeNotifierProvider(create: (_) => ThemeProvider()..loadTheme()),
     ],
     child: const RMUTPApp(),
   );
