@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/attendance_summary.dart';
 import '../models/exam_event.dart';
@@ -25,6 +26,8 @@ class AppDatabaseProvider extends ChangeNotifier {
   List<GradeItem> studentGrades = [];
   List<StudentRow> teacherGradeRows = [];
 
+  String? activeSessionId;
+  String? activeAssignmentId;
   bool isAttendanceRoomOpen = true;
   String? attachedHomeworkFile;
   bool isHomeworkSubmitted = false;
@@ -80,9 +83,11 @@ class AppDatabaseProvider extends ChangeNotifier {
     return session;
   }
 
-  /// ออกจากระบบ: ล้าง session และข้อมูลทั้งหมดที่โหลดไว้สำหรับผู้ใช้คนก่อน
-  /// เพื่อไม่ให้ข้อมูลนักศึกษายังvisibleอยู่หลังกลับไปหน้า login
+  /// ออกจากระบบ: เพิกถอน Session บน Express API (POST /api/auth/logout)
+  /// และล้างข้อมูลทั้งหมดที่โหลดไว้สำหรับผู้ใช้คนก่อนทันที
   void logout() {
+    final token = DatabaseConfig.activeAccessToken;
+    DatabaseConfig.activeAccessToken = null;
     currentUser = null;
     studentProfile = null;
     financialRecords = [];
@@ -97,73 +102,96 @@ class AppDatabaseProvider extends ChangeNotifier {
     notifications = [];
     examEvents = [];
     academicCalendar = [];
+    activeSessionId = null;
+    activeAssignmentId = null;
     isAttendanceRoomOpen = true;
     attachedHomeworkFile = null;
     isHomeworkSubmitted = false;
     lastError = null;
     isLoading = false;
+    unawaited(DatabaseService.logoutUser(accessToken: token));
     notifyListeners();
   }
 
-  /// ทำเครื่องหมายกล่องข้อความทั้งหมดว่าอ่านแล้ว (ทั้งในเครื่องและฐานข้อมูล)
+  /// ทำเครื่องหมายข้อความทั้งหมดว่าอ่านแล้ว
   Future<void> markAllNotificationsRead() async {
-    for (final item in notifications) {
-      item.isRead = true;
+    if (notifications.every((n) => n.isRead)) return;
+    for (final n in notifications) {
+      n.isRead = true;
     }
     notifyListeners();
-
     final stuId = currentUser?.studentId ?? '';
     if (stuId.isEmpty) return;
     await DatabaseService.markNotificationsRead(stuId);
   }
 
-  /// โหลดข้อมูลทั้งหมดจากฐานข้อมูลตามผู้ใช้งานปัจจุบัน
+  /// โหลดข้อมูลทั้งหมดจากฐานข้อมูลแยกตาม Role ที่ล็อกอินจริง (ไม่ยิงข้ามสิทธิ์)
   Future<void> refreshAllData() async {
-    final stuId = currentUser?.studentId ?? '';
-    final tchId = currentUser?.teacherId ?? '';
+    final user = currentUser;
+    final stuId = user?.studentId ?? '';
+    final tchId = user?.teacherId ?? '';
 
-    if (stuId.isEmpty && tchId.isEmpty) {
+    if (user == null || (stuId.isEmpty && tchId.isEmpty)) {
       lastError = 'ยังไม่ได้ล็อกอิน';
       return;
     }
 
-    studentProfile = await DatabaseService.fetchStudentDeepProfile(stuId);
-    financialRecords = await DatabaseService.fetchFinancialRecords(stuId);
-    notifications = await DatabaseService.fetchNotifications(stuId);
-    attendanceHistory = await DatabaseService.fetchAttendanceHistory(stuId);
+    final isTeacherOrAdmin = user.role == 'teacher' || user.role == 'admin';
+
     examEvents = await DatabaseService.fetchExamEvents();
-
-    final remoteStudentTimetable =
-        await DatabaseService.fetchStudentTimetable(stuId);
-    if (remoteStudentTimetable.isNotEmpty) {
-      studentTimetable = remoteStudentTimetable;
-    }
-
-    final remoteTeacherTimetable =
-        await DatabaseService.fetchTeacherTimetable(tchId);
-    if (remoteTeacherTimetable.isNotEmpty) {
-      teacherTimetable = remoteTeacherTimetable;
-    }
-
-    final remoteGrades = await DatabaseService.fetchStudentGrades(stuId);
-    if (remoteGrades.isNotEmpty) {
-      studentGrades = remoteGrades;
-    }
-
-    final remoteGradeSheet =
-        await DatabaseService.fetchTeacherGradeSheet('ENGCE302');
-    if (remoteGradeSheet.isNotEmpty) {
-      teacherGradeRows = remoteGradeSheet;
-    }
-
     final remoteRequests = await DatabaseService.fetchServiceRequests();
     if (remoteRequests.isNotEmpty) {
       allRequests = remoteRequests;
     }
-
     final remoteNews = await DatabaseService.fetchNewsAnnouncements();
     if (remoteNews.isNotEmpty) {
       newsList = remoteNews;
+    }
+
+    final latestSession = await DatabaseService.fetchLatestAttendanceSession();
+    if (latestSession != null) {
+      activeSessionId = latestSession.id;
+      isAttendanceRoomOpen = latestSession.isOpen;
+      attendanceRecords =
+          await DatabaseService.fetchAttendanceSessionRecords(latestSession.id);
+    }
+
+    if (isTeacherOrAdmin) {
+      if (tchId.isNotEmpty) {
+        final remoteTeacherTimetable =
+            await DatabaseService.fetchTeacherTimetable(tchId);
+        if (remoteTeacherTimetable.isNotEmpty) {
+          teacherTimetable = remoteTeacherTimetable;
+        }
+      }
+      final targetSubject =
+          teacherTimetable.isNotEmpty ? teacherTimetable.first.code : 'ENGCE302';
+      final remoteGradeSheet =
+          await DatabaseService.fetchTeacherGradeSheet(targetSubject);
+      if (remoteGradeSheet.isNotEmpty) {
+        teacherGradeRows = remoteGradeSheet;
+      }
+      activeAssignmentId = await DatabaseService.fetchLatestAssignmentId(
+        subjectCode: targetSubject,
+      );
+    } else if (stuId.isNotEmpty) {
+      studentProfile = await DatabaseService.fetchStudentDeepProfile(stuId);
+      financialRecords = await DatabaseService.fetchFinancialRecords(stuId);
+      notifications = await DatabaseService.fetchNotifications(stuId);
+      attendanceHistory = await DatabaseService.fetchAttendanceHistory(stuId);
+
+      final remoteStudentTimetable =
+          await DatabaseService.fetchStudentTimetable(stuId);
+      if (remoteStudentTimetable.isNotEmpty) {
+        studentTimetable = remoteStudentTimetable;
+      }
+
+      final remoteGrades = await DatabaseService.fetchStudentGrades(stuId);
+      if (remoteGrades.isNotEmpty) {
+        studentGrades = remoteGrades;
+      }
+
+      activeAssignmentId = await DatabaseService.fetchLatestAssignmentId();
     }
 
     notifyListeners();
@@ -204,50 +232,96 @@ class AppDatabaseProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (submitFinal) {
-      for (final row in teacherGradeRows) {
-        row.status = 'ส่งแล้ว';
-      }
-    }
-    notifyListeners();
-    await DatabaseService.saveTeacherGrades(
+    final ok = await DatabaseService.saveTeacherGrades(
       subjectCode,
       teacherGradeRows,
       submitFinal: submitFinal,
       teacherId: tchId,
     );
+    if (!ok) {
+      lastError = 'บันทึกคะแนนไม่สำเร็จ กรุณาตรวจสอบช่วงคะแนนและการเชื่อมต่อ';
+      notifyListeners();
+      return;
+    }
+    if (submitFinal) {
+      for (final row in teacherGradeRows) {
+        row.status = 'ส่งแล้ว';
+      }
+    }
+    lastError = null;
+    notifyListeners();
   }
 
-  /// นักศึกษากดเช็กชื่อเข้าเรียน
+  /// นักศึกษากดเช็กชื่อเข้าเรียนด้วย Session จริงและเวลาจริงจาก Database Server
   Future<String> checkInCurrentStudent() async {
     final stuId = currentUser?.studentId ?? '';
     if (stuId.isEmpty) {
       lastError = 'ยังไม่ได้ล็อกอิน';
+      notifyListeners();
       return '';
     }
-    final now = TimeOfDay.now();
-    final formattedTime =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
+    if (activeSessionId == null || activeSessionId!.isEmpty) {
+      final latest = await DatabaseService.fetchLatestAttendanceSession();
+      activeSessionId = latest?.id;
+    }
+    final sessionId = activeSessionId ?? '';
+    if (sessionId.isEmpty) {
+      lastError = 'ไม่พบห้องเช็กชื่อที่เปิดใช้งานในขณะนี้';
+      notifyListeners();
+      return '';
+    }
+
+    final result = await DatabaseService.checkInAttendance(
+      studentId: stuId,
+      sessionId: sessionId,
+    );
+    if (!result.success) {
+      lastError = result.errorMessage ?? 'เช็คชื่อไม่สำเร็จ';
+      notifyListeners();
+      return '';
+    }
+
+    final serverTime = (result.checkInTime ?? '').trim();
+    final serverStatus = result.status ?? 'present';
     for (final rec in attendanceRecords) {
       if (rec.studentId == stuId) {
-        rec.status = 'present';
-        rec.checkInTime = formattedTime;
+        rec.status = serverStatus;
+        if (serverTime.isNotEmpty) {
+          rec.checkInTime = serverTime;
+        }
       }
     }
+    lastError = null;
     notifyListeners();
-    await DatabaseService.checkInAttendance(
-      studentId: stuId,
-      checkInTime: formattedTime,
-    );
-    return formattedTime;
+    return serverTime;
   }
 
-  /// อาจารย์เปิด/ปิดห้องเช็กชื่อ
+  /// อาจารย์เปิด/ปิดห้องเช็กชื่อ (ใช้ Session ID จริงจากฐานข้อมูล)
   Future<void> toggleAttendanceRoom(bool open) async {
+    if (activeSessionId == null || activeSessionId!.isEmpty) {
+      final latest = await DatabaseService.fetchLatestAttendanceSession();
+      activeSessionId = latest?.id;
+    }
+    final sessionId = activeSessionId ?? '';
+    if (sessionId.isEmpty) {
+      lastError = 'ไม่พบห้องเช็กชื่อที่ต้องการเปิด/ปิด';
+      notifyListeners();
+      return;
+    }
+
+    final ok = await DatabaseService.toggleAttendanceSession(
+      open,
+      sessionId: sessionId,
+    );
+    if (!ok) {
+      lastError = 'เปลี่ยนสถานะห้องเช็กชื่อไม่สำเร็จ';
+      notifyListeners();
+      return;
+    }
     isAttendanceRoomOpen = open;
+    lastError = null;
     notifyListeners();
-    await DatabaseService.toggleAttendanceSession(open);
   }
 
   /// อาจารย์กดส่งแจ้งเตือนไลน์หานักศึกษาที่ยังไม่มาเรียน
@@ -270,16 +344,38 @@ class AppDatabaseProvider extends ChangeNotifier {
     final stuId = currentUser?.studentId ?? '';
     if (stuId.isEmpty) {
       lastError = 'ยังไม่ได้ล็อกอิน';
+      notifyListeners();
       return;
     }
+    if (activeAssignmentId == null || activeAssignmentId!.isEmpty) {
+      activeAssignmentId = await DatabaseService.fetchLatestAssignmentId();
+    }
+    final assignmentId = activeAssignmentId ?? '';
+    if (assignmentId.isEmpty) {
+      lastError = 'ไม่พบรายการงานที่เปิดรับส่งในระบบ';
+      notifyListeners();
+      return;
+    }
+
     final file = attachedHomeworkFile ?? '${stuId}_HW6_ER_3NF.pdf';
+    final ok = await DatabaseService.submitAssignment(
+      studentId: stuId,
+      fileName: file,
+      assignmentId: assignmentId,
+    );
+    if (!ok) {
+      lastError = 'ส่งงานไม่สำเร็จ กรุณาตรวจสอบไฟล์และการเชื่อมต่อ';
+      notifyListeners();
+      return;
+    }
+
     attachedHomeworkFile = file;
     isHomeworkSubmitted = true;
+    lastError = null;
     notifyListeners();
-    await DatabaseService.submitAssignment(studentId: stuId, fileName: file);
   }
 
-  /// นักศึกษาสร้างคำร้องใหม่ (teacherId มาจาก session จริง — อาจารย์/แอดมินระบุได้, นักศึกษาเป็น null)
+  /// นักศึกษาสร้างคำร้องใหม่
   Future<RequestItem> submitNewServiceRequest({
     required String category,
     required String title,
@@ -291,16 +387,23 @@ class AppDatabaseProvider extends ChangeNotifier {
       lastError = 'ยังไม่ได้ล็อกอิน';
       throw Exception('ยังไม่ได้ล็อกอิน');
     }
-    final created = await DatabaseService.createServiceRequest(
-      studentId: stuId,
-      category: category,
-      title: title,
-      description: description,
-      teacherId: tchId,
-    );
-    allRequests.insert(0, created);
-    notifyListeners();
-    return created;
+    try {
+      final created = await DatabaseService.createServiceRequest(
+        studentId: stuId,
+        category: category,
+        title: title,
+        description: description,
+        teacherId: tchId,
+      );
+      allRequests.insert(0, created);
+      lastError = null;
+      notifyListeners();
+      return created;
+    } catch (e) {
+      lastError = 'ส่งคำร้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
+      notifyListeners();
+      rethrow;
+    }
   }
 
   /// อาจารย์กดอนุมัติหรือตีกลับคำร้อง
@@ -308,6 +411,15 @@ class AppDatabaseProvider extends ChangeNotifier {
     required String requestCode,
     required bool approved,
   }) async {
+    final ok = await DatabaseService.updateServiceRequestStatus(
+      requestCode: requestCode,
+      approved: approved,
+    );
+    if (!ok) {
+      lastError = 'อัปเดตสถานะคำร้องไม่สำเร็จ';
+      notifyListeners();
+      return;
+    }
     for (final req in allRequests) {
       if (req.id == requestCode) {
         req.status = approved ? 'เสร็จแล้ว • โหลด PDF' : 'ตีกลับให้แก้ไขเอกสาร';
@@ -316,11 +428,8 @@ class AppDatabaseProvider extends ChangeNotifier {
         req.progress = approved ? 1.0 : 0.2;
       }
     }
+    lastError = null;
     notifyListeners();
-    await DatabaseService.updateServiceRequestStatus(
-      requestCode: requestCode,
-      approved: approved,
-    );
   }
 
   /// อาจารย์ลงประกาศข่าวสารใหม่
@@ -332,15 +441,22 @@ class AppDatabaseProvider extends ChangeNotifier {
     final tchId = currentUser?.teacherId ?? '';
     if (tchId.isEmpty) {
       lastError = 'ยังไม่ได้ล็อกอินในฐานะอาจารย์';
+      notifyListeners();
       return;
     }
-    final created = await DatabaseService.createNewsAnnouncement(
-      title: title,
-      type: type,
-      detail: detail,
-      teacherId: tchId,
-    );
-    newsList.insert(0, created);
-    notifyListeners();
+    try {
+      final created = await DatabaseService.createNewsAnnouncement(
+        title: title,
+        type: type,
+        detail: detail,
+        teacherId: tchId,
+      );
+      newsList.insert(0, created);
+      lastError = null;
+      notifyListeners();
+    } catch (_) {
+      lastError = 'ลงประกาศข่าวสารไม่สำเร็จ';
+      notifyListeners();
+    }
   }
 }

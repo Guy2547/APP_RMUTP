@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:dio/dio.dart';
 import 'package:http/http.dart' as http;
 import '../models/attendance_summary.dart';
 import '../models/exam_event.dart';
@@ -147,9 +146,42 @@ class AttendanceRecordItem {
   });
 }
 
+/// โมเดลข้อมูลคาบเช็กชื่อล่าสุดจาก attendance_sessions
+class AttendanceSessionInfo {
+  final String id;
+  final String subjectCode;
+  final String roomCode;
+  final bool isOpen;
+  final String openTimeLabel;
+
+  const AttendanceSessionInfo({
+    required this.id,
+    required this.subjectCode,
+    required this.roomCode,
+    required this.isOpen,
+    required this.openTimeLabel,
+  });
+}
+
+/// ผลลัพธ์การเช็กชื่อเข้าเรียนจาก Server (คืนเวลาจริงของ DB Server)
+class CheckInResult {
+  final bool success;
+  final String? checkInTime;
+  final String? status;
+  final String? errorMessage;
+
+  const CheckInResult({
+    required this.success,
+    this.checkInTime,
+    this.status,
+    this.errorMessage,
+  });
+}
+
 class DatabaseService {
   static const Duration _timeout = Duration(seconds: 6);
   static const int maxUploadBytes = 5242880; // 5 MB
+  static const int maxInFilterItems = 50;
   static const List<String> _allowedExtensions = [
     '.pdf',
     '.png',
@@ -166,29 +198,9 @@ class DatabaseService {
 
   /// Secure Storage สำหรับเก็บ Access Token แบบเข้ารหัส (Keystore / Keychain)
   static final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   static const String _tokenKey = 'rmutp_access_token';
 
-  /// Dio client พร้อมโครงสร้าง Certificate Pinning
-  /// หมายเหตุ: ต้องนำข้อมูล pin ของ SSL certificate จากเซิร์ฟเวอร์จริงมาใส่ใน _certPins
-  // ignore: unused_field
-  static final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 6),
-    receiveTimeout: const Duration(seconds: 6),
-    sendTimeout: const Duration(seconds: 6),
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    },
-  ));
-
-  // TODO: ใส่ SHA-256 fingerprint ของ SSL certificate ของ University API ที่นี่
-  // ตัวอย่าง: 'SHA-256=xx:xx:xx:...'
-  // ต้องขอข้อมูล pin จากผู้ดูแลระบบเซิร์ฟเวอร์ก่อนจึงจะใช้งานจริงได้
-  // ignore: unused_field
-  static const List<String> _certPins = [];
-
-  /// สร้าง UUID แบบสุ่ม (เวอร์ชัน 4) ใช้แทน ID ที่เดาได้
+  /// สร้าง UUID แบบสุ่ม (เวอร์ชัน 4) ใช้สำหรับรหัสคำร้องใหม่เท่านั้น
   static String _generateUuid() {
     final random = Random.secure();
     return List.generate(36, (i) {
@@ -199,6 +211,25 @@ class DatabaseService {
     }).join();
   }
 
+  /// แบ่งชุดรายการสำหรับตัวกรอง `in.(...)` ไม่ให้เกินลิมิตของ API Server
+  static List<List<String>> chunkInFilterValues(
+    Iterable<String> values, {
+    int maxPerChunk = maxInFilterItems,
+  }) {
+    final cleaned = values
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    if (cleaned.isEmpty) return [];
+    final size = maxPerChunk < 1 ? 1 : maxPerChunk;
+    final chunks = <List<String>>[];
+    for (var i = 0; i < cleaned.length; i += size) {
+      final end = (i + size) < cleaned.length ? i + size : cleaned.length;
+      chunks.add(cleaned.sublist(i, end));
+    }
+    return chunks;
+  }
+
   /// ปกปิดเลขบัตรประชาชนตามหลัก PDPA: 1-xxxx-xxxxx-xx-x
   static String maskCitizenId(String? rawCid) {
     final clean = (rawCid ?? '').trim();
@@ -207,17 +238,45 @@ class DatabaseService {
     return '${clean[0]}-xxxx-xxxxx-${clean.substring(10, 12)}-${clean[12]}';
   }
 
-  /// ล้าง Session Token เมื่อผู้ใช้ออกจากระบบ (ทั้งหน่วยความจำและ Secure Storage)
+  /// ล้าง Session Token ฝั่ง Client (ทั้งหน่วยความจำและ Secure Storage)
   static Future<void> clearSession() async {
-    await _storage.delete(key: _tokenKey);
     DatabaseConfig.activeAccessToken = null;
+    try {
+      await _storage.delete(key: _tokenKey);
+    } catch (_) {
+      // ป้องกัน MissingPluginException ในสภาพแวดล้อม Unit Test
+    }
+  }
+
+  /// เพิกถอน Session บน Express API (`POST /api/auth/logout`) และล้าง Token ฝั่ง Client
+  static Future<void> logoutUser({String? accessToken}) async {
+    final token = (accessToken ?? DatabaseConfig.activeAccessToken ?? '').trim();
+    try {
+      if (canCallRemoteApi && token.isNotEmpty) {
+        final uri = Uri.parse('${DatabaseConfig.activeRestBaseUrl}/auth/logout');
+        await http
+            .post(
+              uri,
+              headers: {
+                'Authorization': 'Bearer $token',
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+            )
+            .timeout(_timeout);
+      }
+    } catch (_) {
+      // ไม่บล็อกการออกจากระบบฝั่ง Client เมื่อเครือข่ายขัดข้อง
+    } finally {
+      await clearSession();
+    }
   }
 
   /// ตรวจสอบว่าสามารถติดต่อ University API Server ได้หรือไม่
   static bool get canCallRemoteApi => DatabaseConfig.isConfigured;
 
   // ---------------------------------------------------------------------------
-  // 1. ระบบตรวจสอบการเข้าสู่ระบบจริง (sp_authenticate_user + เก็บ Token)
+  // 1. ระบบตรวจสอบการเข้าสู่ระบบ และรีเซ็ตรหัสผ่าน
   // ---------------------------------------------------------------------------
   static Future<AuthenticatedUserSession?> authenticateUser(
     String email,
@@ -247,12 +306,13 @@ class DatabaseService {
           if (data.isEmpty) return null;
           final row = data.first as Map<String, dynamic>;
 
-          // เก็บ JWT (Express Mode) หรือ Session Token (Supabase RLS Mode)
           final token =
               row['access_token']?.toString() ?? row['session_token']?.toString();
           if (token != null && token.isNotEmpty) {
             DatabaseConfig.activeAccessToken = token;
-            await _storage.write(key: _tokenKey, value: token);
+            try {
+              await _storage.write(key: _tokenKey, value: token);
+            } catch (_) {}
           }
 
           return AuthenticatedUserSession(
@@ -262,28 +322,74 @@ class DatabaseService {
             teacherId: row['teacher_id']?.toString(),
             displayName: row['display_name']?.toString() ?? cleanEmail,
             subtitleInfo: row['subtitle_info']?.toString() ?? '',
-            gpax: double.tryParse(row['gpax']?.toString() ?? '3.42') ?? 3.42,
+            gpax: double.tryParse(row['gpax']?.toString() ?? '') ?? 0.0,
             currentTermGpa:
-                double.tryParse(row['current_term_gpa']?.toString() ?? '3.55') ??
-                    3.55,
+                double.tryParse(row['current_term_gpa']?.toString() ?? '') ??
+                    0.0,
             earnedCredits:
-                int.tryParse(row['earned_credits']?.toString() ?? '87') ?? 87,
-            totalCreditsRequired: int.tryParse(
-                  row['total_credits_required']?.toString() ?? '132',
-                ) ??
-                132,
+                int.tryParse(row['earned_credits']?.toString() ?? '') ?? 0,
+            totalCreditsRequired:
+                int.tryParse(row['total_credits_required']?.toString() ?? '') ??
+                    0,
           );
         }
         if (res.statusCode == 401 || res.statusCode == 403) {
           return null;
         }
-      } catch (_) {
-        // Fallback only if offline / before .env configuration
-      }
+      } catch (_) {}
     }
 
-    // ไม่มี fallback รหัสผ่าน hardcoded อีกต่อไป — ต้องยืนยันตัวตนผ่าน API จริงเท่านั้น
     return null;
+  }
+
+  /// ส่งคำขอรีเซ็ตรหัสผ่านไปยัง `/rpc/sp_request_password_reset`
+  static Future<bool> requestPasswordReset(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty || !canCallRemoteApi) return false;
+    try {
+      final uri = Uri.parse(
+        '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_request_password_reset',
+      );
+      final res = await http
+          .post(
+            uri,
+            headers: DatabaseConfig.defaultHeaders,
+            body: jsonEncode({'p_email': cleanEmail}),
+          )
+          .timeout(_timeout);
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// ตั้งรหัสผ่านใหม่ด้วย Reset Token ผ่าน `/rpc/sp_reset_password`
+  static Future<bool> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    final cleanToken = token.trim();
+    if (cleanToken.isEmpty || newPassword.length < 8 || !canCallRemoteApi) {
+      return false;
+    }
+    try {
+      final uri = Uri.parse(
+        '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_reset_password',
+      );
+      final res = await http
+          .post(
+            uri,
+            headers: DatabaseConfig.defaultHeaders,
+            body: jsonEncode({
+              'p_token': cleanToken,
+              'p_new_password': newPassword,
+            }),
+          )
+          .timeout(_timeout);
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -292,7 +398,7 @@ class DatabaseService {
   static Future<StudentDeepProfile> fetchStudentDeepProfile(
     String studentId,
   ) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && studentId.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.viewStudentProfiles}?student_id=eq.${Uri.encodeComponent(studentId)}',
@@ -306,26 +412,24 @@ class DatabaseService {
             final r = list.first as Map<String, dynamic>;
             return StudentDeepProfile(
               studentId: r['student_id']?.toString() ?? studentId,
-              fullNameTh: r['full_name_th']?.toString() ?? '',
-              fullNameEn: r['full_name_en']?.toString() ?? '',
-              universityEmail: r['university_email']?.toString() ?? '',
+              fullNameTh: r['full_name_th']?.toString() ?? '-',
+              fullNameEn: r['full_name_en']?.toString() ?? '-',
+              universityEmail: r['university_email']?.toString() ?? '-',
               citizenId: maskCitizenId(r['citizen_id']?.toString()),
               birthDate: r['birth_date']?.toString() ?? '-',
-              bloodGroup: r['blood_group']?.toString() ?? 'O',
-              facultyNameTh: r['faculty_name_th']?.toString() ?? 'คณะวิศวกรรมศาสตร์',
-              campus: r['campus']?.toString() ?? 'ศูนย์พระนครเหนือ',
-              departmentNameTh:
-                  r['department_name_th']?.toString() ?? 'วิศวกรรมคอมพิวเตอร์',
-              degreeNameTh:
-                  r['degree_name_th']?.toString() ?? 'วิศวกรรมศาสตรบัณฑิต (วศ.บ.)',
-              yearLevel: int.tryParse(r['year_level']?.toString() ?? '2') ?? 2,
-              gpax: double.tryParse(r['gpax']?.toString() ?? '3.42') ?? 3.42,
+              bloodGroup: r['blood_group']?.toString() ?? '-',
+              facultyNameTh: r['faculty_name_th']?.toString() ?? '-',
+              campus: r['campus']?.toString() ?? '-',
+              departmentNameTh: r['department_name_th']?.toString() ?? '-',
+              degreeNameTh: r['degree_name_th']?.toString() ?? '-',
+              yearLevel: int.tryParse(r['year_level']?.toString() ?? '') ?? 0,
+              gpax: double.tryParse(r['gpax']?.toString() ?? '') ?? 0.0,
               currentTermGpa:
-                  double.tryParse(r['current_term_gpa']?.toString() ?? '3.55') ??
-                      3.55,
+                  double.tryParse(r['current_term_gpa']?.toString() ?? '') ??
+                      0.0,
               creditsProgressLabel:
-                  r['credits_progress_label']?.toString() ?? '87/132',
-              advisorName: r['advisor_name']?.toString() ?? 'อ.สุรชัย วงศ์ใหญ่',
+                  r['credits_progress_label']?.toString() ?? '0/0',
+              advisorName: r['advisor_name']?.toString() ?? '-',
               phone: r['phone']?.toString() ?? '-',
               lineId: r['line_id']?.toString() ?? '-',
               currentAddress: r['current_address']?.toString() ?? '-',
@@ -353,7 +457,7 @@ class DatabaseService {
   static Future<List<FinancialReceiptRecord>> fetchFinancialRecords(
     String studentId,
   ) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && studentId.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.viewStudentFinancialRecords}?student_id=eq.${Uri.encodeComponent(studentId)}',
@@ -368,26 +472,23 @@ class DatabaseService {
               final r = e as Map<String, dynamic>;
               return FinancialReceiptRecord(
                 invoiceNo: r['invoice_no']?.toString() ?? '',
-                termLabel: r['term_label']?.toString() ?? '1/2569',
+                termLabel: r['term_label']?.toString() ?? '-',
                 tuitionFee:
-                    double.tryParse(r['tuition_fee']?.toString() ?? '15000') ??
-                        15000,
+                    double.tryParse(r['tuition_fee']?.toString() ?? '') ?? 0.0,
                 universityFee:
-                    double.tryParse(r['university_fee']?.toString() ?? '2000') ??
-                        2000,
-                labEquipmentFee: double.tryParse(
-                      r['lab_equipment_fee']?.toString() ?? '1500',
-                    ) ??
-                    1500,
+                    double.tryParse(r['university_fee']?.toString() ?? '') ??
+                        0.0,
+                labEquipmentFee:
+                    double.tryParse(r['lab_equipment_fee']?.toString() ?? '') ??
+                        0.0,
                 scholarshipDiscount: double.tryParse(
-                      r['scholarship_discount']?.toString() ?? '0',
+                      r['scholarship_discount']?.toString() ?? '',
                     ) ??
-                    0,
+                    0.0,
                 totalAmount:
-                    double.tryParse(r['total_amount']?.toString() ?? '18500') ??
-                        18500,
-                dueDate: r['due_date']?.toString() ?? '2026-06-30',
-                paymentStatus: r['payment_status']?.toString() ?? 'paid',
+                    double.tryParse(r['total_amount']?.toString() ?? '') ?? 0.0,
+                dueDate: r['due_date']?.toString() ?? '-',
+                paymentStatus: r['payment_status']?.toString() ?? 'unpaid',
                 receiptNo: r['receipt_no']?.toString(),
                 bankName: r['bank_name']?.toString(),
                 transactionRef: r['transaction_ref']?.toString(),
@@ -407,7 +508,7 @@ class DatabaseService {
   // 4. ดึงตารางเรียนและรายวิชา (v_student_timetable & v_teacher_timetable)
   // ---------------------------------------------------------------------------
   static Future<List<Subject>> fetchStudentTimetable(String studentId) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && studentId.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.viewStudentTimetable}?student_id=eq.${Uri.encodeComponent(studentId)}',
@@ -423,16 +524,16 @@ class DatabaseService {
               return Subject(
                 code: r['code']?.toString() ?? '',
                 name: r['name']?.toString() ?? '',
-                section: r['section']?.toString() ?? 'Sec.1',
-                dayOfWeek: r['day_of_week']?.toString() ?? 'MON',
+                section: r['section']?.toString() ?? '-',
+                dayOfWeek: r['day_of_week']?.toString() ?? '',
                 time: r['time']?.toString() ?? '',
                 room: r['room']?.toString() ?? '',
                 teacher: r['teacher']?.toString() ?? '-',
                 status: r['status']?.toString() ?? '-',
                 courseSummary: r['course_summary']?.toString() ?? '',
-                progress: int.tryParse(r['progress']?.toString() ?? '0') ?? 0,
+                progress: int.tryParse(r['progress']?.toString() ?? '') ?? 0,
                 pendingAssignments:
-                    int.tryParse(r['pending_assignments']?.toString() ?? '0') ??
+                    int.tryParse(r['pending_assignments']?.toString() ?? '') ??
                         0,
                 isLab: r['is_lab'] == true,
               );
@@ -445,7 +546,7 @@ class DatabaseService {
   }
 
   static Future<List<Subject>> fetchTeacherTimetable(String teacherId) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && teacherId.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.viewTeacherTimetable}?teacher_id=eq.${Uri.encodeComponent(teacherId)}',
@@ -461,14 +562,14 @@ class DatabaseService {
               return Subject(
                 code: r['code']?.toString() ?? '',
                 name: r['course_name']?.toString() ?? '',
-                section: r['section']?.toString() ?? 'Sec.1',
-                dayOfWeek: r['day_of_week']?.toString() ?? 'MON',
+                section: r['section']?.toString() ?? '-',
+                dayOfWeek: r['day_of_week']?.toString() ?? '',
                 time: r['time']?.toString() ?? '',
                 room: r['room']?.toString() ?? '',
-                teacher: r['student_count_label']?.toString() ?? '12 คน',
-                status: r['status']?.toString() ?? '+ เปิดเช็คชื่อ',
+                teacher: r['student_count_label']?.toString() ?? '-',
+                status: r['status']?.toString() ?? '-',
                 courseSummary: r['course_summary']?.toString() ?? '',
-                progress: int.tryParse(r['progress']?.toString() ?? '0') ?? 0,
+                progress: int.tryParse(r['progress']?.toString() ?? '') ?? 0,
               );
             }).toList();
           }
@@ -482,7 +583,7 @@ class DatabaseService {
   // 5. ดึงผลการเรียนและใบกรอกคะแนนอาจารย์ + บันทึกเกรดแบบ Transaction
   // ---------------------------------------------------------------------------
   static Future<List<GradeItem>> fetchStudentGrades(String studentId) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && studentId.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.viewStudentGrades}?student_id=eq.${Uri.encodeComponent(studentId)}',
@@ -498,11 +599,10 @@ class DatabaseService {
               return GradeItem(
                 subjectCode: r['subject_code']?.toString() ?? '',
                 subjectName: r['subject_name']?.toString() ?? '',
-                letter: r['letter']?.toString() ?? 'A (4.0)',
-                score: double.tryParse(r['score']?.toString() ?? '4.0') ?? 4.0,
+                letter: r['letter']?.toString() ?? '-',
+                score: double.tryParse(r['score']?.toString() ?? '') ?? 0.0,
                 isWarning: r['is_warning'] == true,
-                credits:
-                    int.tryParse(r['credits']?.toString() ?? '3') ?? 3,
+                credits: int.tryParse(r['credits']?.toString() ?? '') ?? 0,
                 termLabel: r['term_label']?.toString() ?? '',
                 isCurrent: r['is_current'] == true,
               );
@@ -517,7 +617,7 @@ class DatabaseService {
   static Future<List<StudentRow>> fetchTeacherGradeSheet(
     String subjectCode,
   ) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && subjectCode.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.viewTeacherGradeSheet}?subject_code=eq.${Uri.encodeComponent(subjectCode)}',
@@ -533,11 +633,11 @@ class DatabaseService {
               return StudentRow(
                 id: r['id']?.toString() ?? '',
                 name: r['full_name']?.toString() ?? r['name']?.toString() ?? '',
-                midterm: int.tryParse(r['midterm']?.toString() ?? '0') ?? 0,
+                midterm: int.tryParse(r['midterm']?.toString() ?? '') ?? 0,
                 finalExam:
-                    int.tryParse(r['final_exam']?.toString() ?? '0') ?? 0,
+                    int.tryParse(r['final_exam']?.toString() ?? '') ?? 0,
                 coursework:
-                    int.tryParse(r['coursework']?.toString() ?? '0') ?? 0,
+                    int.tryParse(r['coursework']?.toString() ?? '') ?? 0,
                 status: r['status']?.toString() ?? 'ร่าง',
               );
             }).toList();
@@ -552,9 +652,8 @@ class DatabaseService {
     String subjectCode,
     List<StudentRow> rows, {
     required bool submitFinal,
-    required String teacherId, // ต้องระบุจาก session ของอาจารย์ที่ล็อกอินจริง ไม่มีค่าเริ่มต้น hardcoded
+    required String teacherId,
   }) async {
-    // Client-side Input Validation ก่อนส่ง
     for (final row in rows) {
       if (row.midterm < 0 ||
           row.midterm > 30 ||
@@ -566,7 +665,7 @@ class DatabaseService {
       }
     }
 
-    if (!canCallRemoteApi) return true;
+    if (!canCallRemoteApi) return false;
     try {
       final uri = Uri.parse(
         '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_submit_section_grades',
@@ -601,17 +700,118 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------------------------------
-  // 6. ระบบเช็กชื่อเข้าเรียน (ใช้เวลาของ Database Server เท่านั้นผ่าน RPC)
+  // 6. ระบบเช็กชื่อเข้าเรียน (ใช้ Session ID จริงและเวลา Server จาก PostgreSQL)
   // ---------------------------------------------------------------------------
-  static Future<bool> checkInAttendance({
+  static Future<AttendanceSessionInfo?> fetchLatestAttendanceSession() async {
+    if (!canCallRemoteApi) return null;
+    try {
+      final uri = Uri.parse(
+        '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableAttendanceSessions}?order=opened_at.desc',
+      );
+      final res = await http
+          .get(uri, headers: DatabaseConfig.defaultHeaders)
+          .timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      final List<dynamic> list = jsonDecode(res.body);
+      if (list.isEmpty) return null;
+
+      Map<String, dynamic> chosen = list.first as Map<String, dynamic>;
+      for (final item in list) {
+        final m = item as Map<String, dynamic>;
+        if (m['is_open'] == true) {
+          chosen = m;
+          break;
+        }
+      }
+      final id = chosen['id']?.toString() ?? '';
+      if (id.isEmpty) return null;
+      return AttendanceSessionInfo(
+        id: id,
+        subjectCode: chosen['subject_code']?.toString() ?? '',
+        roomCode: chosen['room_code']?.toString() ?? '',
+        isOpen: chosen['is_open'] == true,
+        openTimeLabel: chosen['open_time_label']?.toString() ?? '',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<List<AttendanceRecordItem>> fetchAttendanceSessionRecords(
+    String sessionId,
+  ) async {
+    if (!canCallRemoteApi || sessionId.trim().isEmpty) return [];
+    try {
+      final uri = Uri.parse(
+        '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableAttendanceRecords}?session_id=eq.${Uri.encodeComponent(sessionId)}',
+      );
+      final res = await http
+          .get(uri, headers: DatabaseConfig.defaultHeaders)
+          .timeout(_timeout);
+      if (res.statusCode != 200) return [];
+      final List<dynamic> list = jsonDecode(res.body);
+      return list.map((e) {
+        final r = e as Map<String, dynamic>;
+        final sid = r['student_id']?.toString() ?? '';
+        return AttendanceRecordItem(
+          studentId: sid,
+          studentName: sid,
+          status: r['status']?.toString() ?? 'absent',
+          checkInTime: r['check_in_time']?.toString(),
+          remindedViaLine: r['reminded_via_line'] == true,
+        );
+      }).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static CheckInResult parseCheckInResponse(int statusCode, String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (statusCode >= 200 && statusCode < 300) {
+        if (decoded is List && decoded.isNotEmpty) {
+          final first = decoded.first as Map<String, dynamic>;
+          return CheckInResult(
+            success: true,
+            checkInTime: first['check_in_time']?.toString(),
+            status: first['status']?.toString(),
+          );
+        }
+        return const CheckInResult(success: true);
+      }
+      if (decoded is Map<String, dynamic> && decoded['error'] != null) {
+        return CheckInResult(
+          success: false,
+          errorMessage: decoded['error'].toString(),
+        );
+      }
+    } catch (_) {}
+    return const CheckInResult(
+      success: false,
+      errorMessage: 'ไม่สามารถเช็กชื่อเข้าเรียนได้ กรุณาลองใหม่อีกครั้ง',
+    );
+  }
+
+  static Future<CheckInResult> checkInAttendance({
     required String studentId,
-    String? checkInTime,
-    String? sessionId, // สร้าง UUID สุ่มถ้าไม่ส่งมา
+    required String sessionId,
     String method = 'qr_scan',
   }) async {
-    if (!canCallRemoteApi) return true;
+    final cleanSid = sessionId.trim();
+    if (cleanSid.isEmpty) {
+      return const CheckInResult(
+        success: false,
+        errorMessage: 'ไม่พบห้องเช็กชื่อที่เปิดใช้งานในขณะนี้',
+      );
+    }
+    if (!canCallRemoteApi) {
+      return const CheckInResult(
+        success: false,
+        errorMessage: 'ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูล',
+      );
+    }
     try {
-      final effectiveSessionId = sessionId ?? _generateUuid();
       final uri = Uri.parse(
         '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_check_in_attendance',
       );
@@ -620,24 +820,30 @@ class DatabaseService {
             uri,
             headers: DatabaseConfig.defaultHeaders,
             body: jsonEncode({
-              'p_session_id': effectiveSessionId,
+              'p_session_id': cleanSid,
               'p_student_id': studentId,
               'p_method': method,
             }),
           )
           .timeout(_timeout);
-      return res.statusCode >= 200 && res.statusCode < 300;
+      return parseCheckInResponse(res.statusCode, res.body);
     } catch (_) {
-      return false;
+      return const CheckInResult(
+        success: false,
+        errorMessage: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เช็กชื่อได้',
+      );
     }
   }
 
-  static Future<bool> toggleAttendanceSession(bool isOpen, {String? sessionId}) async {
-    if (!canCallRemoteApi) return true;
+  static Future<bool> toggleAttendanceSession(
+    bool isOpen, {
+    required String sessionId,
+  }) async {
+    final cleanSid = sessionId.trim();
+    if (cleanSid.isEmpty || !canCallRemoteApi) return false;
     try {
-      final effectiveSessionId = sessionId ?? _generateUuid();
       final uri = Uri.parse(
-        '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableAttendanceSessions}?id=eq.$effectiveSessionId',
+        '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableAttendanceSessions}?id=eq.${Uri.encodeComponent(cleanSid)}',
       );
       final res = await http
           .patch(
@@ -653,8 +859,30 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------------------------------
-  // 7. ระบบส่งการบ้าน (ตรวจสอบไฟล์/ขนาด/MIME + เทียบ due_date บน Server)
+  // 7. ระบบส่งการบ้าน (ใช้ Assignment ID จริง + ตรวจสอบไฟล์/ขนาด/MIME)
   // ---------------------------------------------------------------------------
+  static Future<String?> fetchLatestAssignmentId({String? subjectCode}) async {
+    if (!canCallRemoteApi) return null;
+    try {
+      final filter = subjectCode != null && subjectCode.trim().isNotEmpty
+          ? '?subject_code=eq.${Uri.encodeComponent(subjectCode.trim())}&order=due_date.asc'
+          : '?order=due_date.asc';
+      final uri = Uri.parse(
+        '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableAssignments}$filter',
+      );
+      final res = await http
+          .get(uri, headers: DatabaseConfig.defaultHeaders)
+          .timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      final List<dynamic> list = jsonDecode(res.body);
+      if (list.isEmpty) return null;
+      final id = (list.first as Map<String, dynamic>)['id']?.toString() ?? '';
+      return id.isEmpty ? null : id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static bool isValidUploadFile(
     String fileName, {
     int fileSizeBytes = 256000,
@@ -674,10 +902,12 @@ class DatabaseService {
   static Future<bool> submitAssignment({
     required String studentId,
     required String fileName,
+    required String assignmentId,
     int fileSizeBytes = 256000,
     String mimeType = 'application/pdf',
-    String? assignmentId, // สร้าง UUID สุ่มถ้าไม่ส่งมา
   }) async {
+    final cleanAssignmentId = assignmentId.trim();
+    if (cleanAssignmentId.isEmpty) return false;
     if (!isValidUploadFile(
       fileName,
       fileSizeBytes: fileSizeBytes,
@@ -685,9 +915,8 @@ class DatabaseService {
     )) {
       return false;
     }
-    if (!canCallRemoteApi) return true;
+    if (!canCallRemoteApi) return false;
     try {
-      final effectiveAssignmentId = assignmentId ?? _generateUuid();
       final uri = Uri.parse(
         '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_submit_assignment',
       );
@@ -696,7 +925,7 @@ class DatabaseService {
             uri,
             headers: DatabaseConfig.defaultHeaders,
             body: jsonEncode({
-              'p_assignment_id': effectiveAssignmentId,
+              'p_assignment_id': cleanAssignmentId,
               'p_student_id': studentId,
               'p_original_filename': fileName.trim(),
               'p_file_size_bytes': fileSizeBytes,
@@ -729,16 +958,16 @@ class DatabaseService {
               final r = e as Map<String, dynamic>;
               final hex = r['chip_color_hex']?.toString() ?? '#FFC107';
               return RequestItem(
-                id: r['request_code']?.toString() ?? '#RQ-1000',
+                id: r['request_code']?.toString() ?? '',
                 title: r['title']?.toString() ?? '',
                 description: r['description']?.toString() ?? '',
                 category: r['category']?.toString() ?? 'document',
-                studentId: r['student_id']?.toString() ?? '650602001',
+                studentId: r['student_id']?.toString() ?? '',
                 status: r['status_student']?.toString() ?? 'รอดำเนินการ',
                 statusTeacher: r['status_teacher']?.toString() ?? 'รออนุมัติ',
                 chipColor: _parseHexColor(hex),
                 progress:
-                    double.tryParse(r['progress']?.toString() ?? '0.4') ?? 0.4,
+                    double.tryParse(r['progress']?.toString() ?? '') ?? 0.0,
                 resultPdfUrl: r['result_pdf_url']?.toString(),
               );
             }).toList();
@@ -754,10 +983,41 @@ class DatabaseService {
     required String category,
     required String title,
     required String description,
-    String? teacherId, // กำหนดโดยอาจารย์/แอดมินภายหลังเท่านั้น ห้าม hardcode ค่าเริ่มต้น
+    String? teacherId,
   }) async {
+    if (!canCallRemoteApi) {
+      throw Exception('ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูล');
+    }
+
     final code = '#RQ-${_generateUuid().substring(0, 8).toUpperCase()}';
-    final newItem = RequestItem(
+    final uri = Uri.parse(
+      '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableServiceRequests}',
+    );
+    final res = await http
+        .post(
+          uri,
+          headers: DatabaseConfig.defaultHeaders,
+          body: jsonEncode({
+            'request_code': code,
+            'student_id': studentId,
+            'category': category,
+            'title': title,
+            'description': description,
+            'status_student': 'รอดำเนินการ',
+            'status_teacher': 'รออนุมัติ',
+            'chip_color_hex': '#FFC107',
+            'progress': 0.30,
+            if (teacherId != null && teacherId.isNotEmpty)
+              'assigned_teacher_id': teacherId,
+          }),
+        )
+        .timeout(_timeout);
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('บันทึกคำร้องไม่สำเร็จ (${res.statusCode})');
+    }
+
+    return RequestItem(
       id: code,
       title: title,
       description: description,
@@ -768,42 +1028,13 @@ class DatabaseService {
       chipColor: Colors.amber,
       progress: 0.30,
     );
-
-    if (canCallRemoteApi) {
-      try {
-        final uri = Uri.parse(
-          '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableServiceRequests}',
-        );
-        await http
-            .post(
-              uri,
-              headers: DatabaseConfig.defaultHeaders,
-              body: jsonEncode({
-                'request_code': code,
-                'student_id': studentId,
-                'category': category,
-                'title': title,
-                'description': description,
-                'status_student': 'รอดำเนินการ',
-                'status_teacher': 'รออนุมัติ',
-                'chip_color_hex': '#FFC107',
-                'progress': 0.30,
-                if (teacherId != null && teacherId.isNotEmpty)
-                  'assigned_teacher_id': teacherId,
-              }),
-            )
-            .timeout(_timeout);
-      } catch (_) {}
-    }
-
-    return newItem;
   }
 
   static Future<bool> updateServiceRequestStatus({
     required String requestCode,
     required bool approved,
   }) async {
-    if (!canCallRemoteApi) return true;
+    if (!canCallRemoteApi) return false;
     try {
       final encodedCode = Uri.encodeComponent(requestCode);
       final uri = Uri.parse(
@@ -830,7 +1061,7 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------------------------------
-  // 9. ข่าวสารและการแจ้งเตือน (News Announcements)
+  // 9. ข่าวสารและการแจ้งเตือน (News Announcements & Notifications)
   // ---------------------------------------------------------------------------
   static Future<List<NewsItem>> fetchNewsAnnouncements() async {
     if (canCallRemoteApi) {
@@ -892,7 +1123,7 @@ class DatabaseService {
   static Future<List<NotificationItem>> fetchNotifications(
     String studentId,
   ) async {
-    if (canCallRemoteApi) {
+    if (canCallRemoteApi && studentId.trim().isNotEmpty) {
       try {
         final uri = Uri.parse(
           '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableNotifications}?student_id=eq.${Uri.encodeComponent(studentId)}&order=created_at.desc',
@@ -922,7 +1153,7 @@ class DatabaseService {
 
   /// ทำเครื่องหมายข้อความทั้งหมดของนักศึกษาว่าอ่านแล้ว
   static Future<void> markNotificationsRead(String studentId) async {
-    if (!canCallRemoteApi) return;
+    if (!canCallRemoteApi || studentId.trim().isEmpty) return;
     try {
       final uri = Uri.parse(
         '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableNotifications}?student_id=eq.${Uri.encodeComponent(studentId)}',
@@ -937,12 +1168,11 @@ class DatabaseService {
     } catch (_) {}
   }
 
-  /// สรุปสถิติเช็กชื่อรายวิชาของนักศึกษา
-  /// รวม attendance_records → attendance_sessions → subjects
+  /// สรุปสถิติเช็กชื่อรายวิชาของนักศึกษา (แบ่งชุดไม่เกิน 50 รายการ + encode URL)
   static Future<List<AttendanceCourseSummary>> fetchAttendanceHistory(
     String studentId,
   ) async {
-    if (!canCallRemoteApi) return [];
+    if (!canCallRemoteApi || studentId.trim().isEmpty) return [];
     try {
       final base = DatabaseConfig.activeRestBaseUrl;
       final recordsUri = Uri.parse(
@@ -962,35 +1192,39 @@ class DatabaseService {
       }
       if (sessionIds.isEmpty) return [];
 
-      final sessionsUri = Uri.parse(
-        '$base/${DatabaseConfig.tableAttendanceSessions}?id=in.(${sessionIds.join(',')})&select=id,subject_code',
-      );
-      final sessionsRes = await http
-          .get(sessionsUri, headers: DatabaseConfig.defaultHeaders)
-          .timeout(_timeout);
-      if (sessionsRes.statusCode != 200) return [];
-
       final sessionToSubject = <String, String>{};
       final subjectCodes = <String>{};
-      for (final e in jsonDecode(sessionsRes.body) as List<dynamic>) {
-        final m = e as Map<String, dynamic>;
-        final sid = m['id']?.toString();
-        final code = m['subject_code']?.toString();
-        if (sid != null && code != null) {
-          sessionToSubject[sid] = code;
-          subjectCodes.add(code);
+      for (final chunk in chunkInFilterValues(sessionIds)) {
+        final encodedIds = chunk.map(Uri.encodeComponent).join(',');
+        final sessionsUri = Uri.parse(
+          '$base/${DatabaseConfig.tableAttendanceSessions}?id=in.($encodedIds)&select=id,subject_code',
+        );
+        final sessionsRes = await http
+            .get(sessionsUri, headers: DatabaseConfig.defaultHeaders)
+            .timeout(_timeout);
+        if (sessionsRes.statusCode != 200) continue;
+        for (final e in jsonDecode(sessionsRes.body) as List<dynamic>) {
+          final m = e as Map<String, dynamic>;
+          final sid = m['id']?.toString();
+          final code = m['subject_code']?.toString();
+          if (sid != null && code != null) {
+            sessionToSubject[sid] = code;
+            subjectCodes.add(code);
+          }
         }
       }
       if (subjectCodes.isEmpty) return [];
 
       final subjectNames = <String, String>{};
-      final subjectsUri = Uri.parse(
-        '$base/${DatabaseConfig.tableSubjects}?subject_code=in.(${subjectCodes.join(',')})&select=subject_code,name_th',
-      );
-      final subjectsRes = await http
-          .get(subjectsUri, headers: DatabaseConfig.defaultHeaders)
-          .timeout(_timeout);
-      if (subjectsRes.statusCode == 200) {
+      for (final chunk in chunkInFilterValues(subjectCodes)) {
+        final encodedCodes = chunk.map(Uri.encodeComponent).join(',');
+        final subjectsUri = Uri.parse(
+          '$base/${DatabaseConfig.tableSubjects}?subject_code=in.($encodedCodes)&select=subject_code,name_th',
+        );
+        final subjectsRes = await http
+            .get(subjectsUri, headers: DatabaseConfig.defaultHeaders)
+            .timeout(_timeout);
+        if (subjectsRes.statusCode != 200) continue;
         for (final e in jsonDecode(subjectsRes.body) as List<dynamic>) {
           final m = e as Map<String, dynamic>;
           final code = m['subject_code']?.toString();
@@ -1040,35 +1274,39 @@ class DatabaseService {
     required String detail,
     required String teacherId,
   }) async {
-    final item = NewsItem(
+    if (!canCallRemoteApi) {
+      throw Exception('ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูล');
+    }
+
+    final uri = Uri.parse(
+      '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableNewsAnnouncements}',
+    );
+    final res = await http
+        .post(
+          uri,
+          headers: DatabaseConfig.defaultHeaders,
+          body: jsonEncode({
+            'title': title,
+            'subtitle': '$type • เพิ่งประกาศ',
+            'news_type': type,
+            'detail': detail,
+            'button_label': 'ดูรายละเอียด',
+            'author_teacher_id': teacherId,
+          }),
+        )
+        .timeout(_timeout);
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('ประกาศข่าวสารไม่สำเร็จ (${res.statusCode})');
+    }
+
+    return NewsItem(
       title: title,
       subtitle: '$type • เพิ่งประกาศ',
       type: type,
       detail: detail,
       buttonLabel: 'ดูรายละเอียด',
     );
-    if (canCallRemoteApi) {
-      try {
-        final uri = Uri.parse(
-          '${DatabaseConfig.activeRestBaseUrl}/${DatabaseConfig.tableNewsAnnouncements}',
-        );
-        await http
-            .post(
-              uri,
-              headers: DatabaseConfig.defaultHeaders,
-              body: jsonEncode({
-                'title': title,
-                'subtitle': '$type • เพิ่งประกาศ',
-                'news_type': type,
-                'detail': detail,
-                'button_label': 'ดูรายละเอียด',
-                'author_teacher_id': teacherId,
-              }),
-            )
-            .timeout(_timeout);
-      } catch (_) {}
-    }
-    return item;
   }
 
   static Color _parseHexColor(String hex) {
@@ -1080,11 +1318,11 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------------------------------
-  // Fallback data เมื่อไม่มีการเชื่อมต่อ API (dummy data เท่านั้น — ไม่มีข้อมูลบุคคลจริง)
+  // Fallback data เมื่อไม่มีข้อมูลในฐานข้อมูล (ค่าว่าง/เป็นกลางเท่านั้น — ไม่มี PII ปลอม)
   // ---------------------------------------------------------------------------
   static StudentDeepProfile _defaultDeepProfile(String studentId) {
     return StudentDeepProfile(
-      studentId: studentId,
+      studentId: studentId.trim().isEmpty ? '-' : studentId,
       fullNameTh: '-',
       fullNameEn: '-',
       universityEmail: '-',

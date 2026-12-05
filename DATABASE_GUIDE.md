@@ -16,12 +16,12 @@ flowchart TB
 
     subgraph DockerStack ["🐳 Docker University Server (docker-compose.university.yml)"]
         ExpressAPI["OWASP-Hardened Node.js + Express API (Port 4000)\n(Helmet + CORS + Rate Limit + JWT + RBAC + Anti-IDOR + Global Error Handler)"]
-        UniDB[("PostgreSQL 15 Server (Port 54325)\n25 Tables + 6 Views + Atomic RPC + Audit Triggers + Persistent Volume")]
+        UniDB[("PostgreSQL 15 Server (Port 54325)\n25 Tables + 6 Views + 6 Atomic RPC + Audit Triggers + Persistent Volume")]
     end
 
     UI --> Provider
     Provider --> Service
-    Service -->|"HTTP/HTTPS + Bearer JWT\n(localhost / LAN / Cloudflare Tunnel)"| ExpressAPI
+    Service -->|"HTTP/HTTPS + Bearer JWT\n(localhost / 10.0.2.2 / LAN / Tunnel)"| ExpressAPI
     ExpressAPI -->|"pg Pool (Parameterized SQL + BEGIN/COMMIT)"| UniDB
 ```
 
@@ -31,13 +31,13 @@ flowchart TB
 
 | ด้านความปลอดภัย | มาตรฐานที่รองรับ | กลไกที่พัฒนาในระบบจริง |
 | :--- | :--- | :--- |
-| **1. ป้องกัน SQL Injection & Transaction** | `CWE-89` | ใช้ Parameterized Queries (`$1, $2`, `::text = ANY($N::text[])`) ร่วมกับ `RESOURCE_CONFIG` Whitelist ใน `server.js` และครอบการส่งเกรด/เช็กชื่อ/ส่งงาน/รีเซ็ตรหัสผ่านด้วย Transaction (`BEGIN ... COMMIT / ROLLBACK` และ `FOR UPDATE`) |
-| **2. ป้องกันปลอมสิทธิ์และข้ามบัญชี (Anti-IDOR & RBAC)** | `CWE-285`, `CWE-639` | ออก HMAC-SHA256 JWT + Middleware `requireAuth` & `requireRole` และบังคับใช้ `req.user.student_id` / `req.user.teacher_id` จาก JWT ที่ Verify แล้วเสมอทั้งใน `GET`, `POST`, `PATCH` และ RPC |
-| **3. คุ้มครองข้อมูลส่วนบุคคล (PDPA) และรหัสผ่าน** | `CWE-312`, `CWE-200` | รหัสผ่านเข้ารหัสด้วย `bcrypt` **Salt Rounds = 10** (`gen_salt('bf', 10)`), ไม่เปิดเผยคอลัมน์ `password_hash` และ `citizen_id` ดิบผ่าน API, และปกปิดเลขบัตรประชาชนใน `v_student_profiles` ด้วย `fn_mask_citizen_id()` เป็น `1-xxxx-xxxxx-xx-x` |
+| **1. ป้องกัน SQL Injection & Transaction** | `CWE-89` | ใช้ Parameterized Queries (`$1, $2`, `::text = ANY($N::text[])` จำกัด `in.()` สูงสุด 50 รายการ) ร่วมกับ `RESOURCE_CONFIG` Whitelist ใน `server.js` และครอบการส่งเกรด/เช็กชื่อ/ส่งงาน/รีเซ็ตรหัสผ่าน/Logout ด้วย Transaction (`BEGIN ... COMMIT / ROLLBACK` และ `FOR UPDATE`) |
+| **2. ป้องกันปลอมสิทธิ์และข้ามบัญชี (Anti-IDOR & RBAC)** | `CWE-285`, `CWE-639` | ออก HMAC-SHA256 JWT ผูก `sid` กับ `user_sessions`, `requireAuth` ตรวจ `alg=HS256`, `is_active = TRUE`, session revocation, และ `iat >= updated_at`, บังคับ `requireRole` + `resolveStudentScopeFilter` ทั้งใน `GET`, `PATCH`, `POST`, และมี `POST /api/auth/logout` |
+| **3. คุ้มครองข้อมูลส่วนบุคคล (PDPA) และรหัสผ่าน** | `CWE-312`, `CWE-200`, `CWE-287` | รหัสผ่านเข้ารหัสด้วย `bcrypt` (seed cost 10 / `sp_reset_password` cost **12**), Reset Token สร้างจาก CSPRNG `gen_random_bytes(32)` เก็บเป็น SHA-256 หมดอายุ 30 นาที, ปกปิดเลขบัตรประชาชนใน `v_student_profiles` ด้วย `fn_mask_citizen_id()` เป็น `1-xxxx-xxxxx-xx-x` |
 | **4. ป้องกันการโกงเช็กชื่อและส่งงาน** | Business Logic Security | `sp_check_in_attendance` ใช้เวลา `NOW() AT TIME ZONE 'Asia/Bangkok'` ของ **Database Server เท่านั้น** ตรวจ `is_open = TRUE` และมี `UNIQUE(session_id, student_id)`; `sp_submit_assignment` ตัดสิน `submitted` vs `late` จาก `NOW() > due_date` บน Server |
-| **5. API Hardening, Rate Limit & Input Validation** | `CWE-20`, `CWE-307` | ติดตั้ง `helmet`, `cors`, จำกัด Body `1mb`, ติดตั้ง `express-rate-limit` (Login/Reset `10 ครั้ง/15 นาที`, Check-in `15 ครั้ง/5 นาที`, General `200 ครั้ง/15 นาที`), และตรวจสอบขอบเขตคะแนนทั้งใน Express API และ SQL `CHECK` Constraints |
+| **5. API Hardening, Rate Limit & Fail-Fast** | `CWE-20`, `CWE-307` | ติดตั้ง `helmet`, `cors`, จำกัด Body `1mb`, Rate Limit (Login/Reset `10 ครั้ง/15 นาที`, Check-in `15 ครั้ง/5 นาที`, General `200 ครั้ง/15 นาที`), Fail-Fast เมื่อ `NODE_ENV=production` ขาด `JWT_SECRET`/`PGPASSWORD`, และ Graceful Shutdown (`SIGTERM`/`SIGINT`) |
 | **6. ความปลอดภัยไฟล์อัปโหลด** | `CWE-434` | อนุญาตเฉพาะ `.pdf`, `.png`, `.jpg`, `.jpeg`, `.docx` ขนาดไม่เกิน **5 MB** (`5242880` bytes) และตั้งชื่อไฟล์ใหม่เป็น `<student_id>_<timestamp>_<uuid>.<ext>` ป้องกัน Path Traversal |
-| **7. Audit Trail & ซ่อน Error ภายใน** | `CWE-209`, `CWE-778`, `CWE-798` | บันทึกประวัติแก้เกรด/อนุมัติคำร้อง/ล็อกอิน/เช็กชื่อ/ส่งงานลง `audit_logs` อัตโนมัติ, Global Error Handler ซ่อน SQL Error & Stack Trace จาก Client, และกันไฟล์ `.env`, `node_modules/`, `*.key`, `*.pem` ใน `.gitignore` |
+| **7. Audit Trail & ซ่อน Error ภายใน** | `CWE-209`, `CWE-778`, `CWE-798` | บันทึก `USER_LOGIN`, `USER_LOGIN_FAILED`, `USER_LOGOUT`, `PASSWORD_RESET`, `UPDATE_GRADE`, `UPDATE_REQUEST_STATUS`, `CHECK_IN`, `SUBMIT_ASSIGNMENT` ลง `audit_logs`, Global Error Handler ซ่อน SQL Error/Stack Trace, และกัน `.env` ใน `.gitignore` |
 
 ---
 
@@ -46,14 +46,14 @@ flowchart TB
 | ส่วนประกอบ | ที่อยู่ไฟล์ | หน้าที่หลัก |
 | :--- | :--- | :--- |
 | **Database Schema & Seed** | [01_standard_sql_setup.sql](file:///e:/Project-APP_RMUTP/database/university_sql_server/01_standard_sql_setup.sql) | สคริปต์ **Pure PostgreSQL 15** (25 ตาราง + 6 Views + 6 Stored Functions/RPC + Audit Triggers + ข้อมูลจำลอง 16 บัญชี) |
-| **Express REST Middleware** | [server.js](file:///e:/Project-APP_RMUTP/database/university_sql_server/api_server/server.js) | **Node.js + Express REST API** (`helmet`, `cors`, `express-rate-limit`, JWT Auth, RBAC, Anti-IDOR, Transactions, Parameterized Query Builder) |
+| **Express REST Middleware** | [server.js](file:///e:/Project-APP_RMUTP/database/university_sql_server/api_server/server.js) | **Node.js + Express REST API** (`helmet`, `cors`, `express-rate-limit`, Session-backed JWT Auth, RBAC, Anti-IDOR, Transactions, Graceful Shutdown) |
 | **Docker Image & Lockfile** | [Dockerfile](file:///e:/Project-APP_RMUTP/database/university_sql_server/api_server/Dockerfile) / [package.json](file:///e:/Project-APP_RMUTP/database/university_sql_server/api_server/package.json) / [package-lock.json](file:///e:/Project-APP_RMUTP/database/university_sql_server/api_server/package-lock.json) | สร้าง container API แบบ non-root (`USER node`) และติดตั้ง dependency ด้วย `npm ci --omit=dev --ignore-scripts` |
 | **Docker Compose** | [docker-compose.university.yml](file:///e:/Project-APP_RMUTP/database/university_sql_server/docker-compose.university.yml) | สั่งรัน **PostgreSQL 15** (`54325`) + **Express API** (`4000`) พร้อม Volume เก็บข้อมูลถาวร |
-| **Flutter DB Config & Service** | [database_config.dart](file:///e:/Project-APP_RMUTP/lib/services/database_config.dart) / [database_service.dart](file:///e:/Project-APP_RMUTP/lib/services/database_service.dart) / [app_database_provider.dart](file:///e:/Project-APP_RMUTP/lib/providers/app_database_provider.dart) | เชื่อมต่อ Express REST API ด้วย `UNIVERSITY_API_URL` และแนบ `Authorization: Bearer <JWT>` |
+| **Flutter DB Config & Service** | [database_config.dart](file:///e:/Project-APP_RMUTP/lib/services/database_config.dart) / [database_service.dart](file:///e:/Project-APP_RMUTP/lib/services/database_service.dart) / [app_database_provider.dart](file:///e:/Project-APP_RMUTP/lib/providers/app_database_provider.dart) | เชื่อมต่อ Express REST API ด้วย `UNIVERSITY_API_URL`, แนบ `Authorization: Bearer <JWT>`, แยกโหลดข้อมูลตามบทบาทจริง |
 
 ---
 
-## 📐 4. พจนานุกรมข้อมูล (25 Tables, 6 Views, Triggers & RPCs)
+## 📐 4. พจนานุกรมข้อมูล (25 Tables, 6 Views, Triggers & 6 RPCs)
 
 1. **โครงสร้างมหาวิทยาลัย:** `faculties`, `departments`, `curriculums`, `buildings_rooms`
 2. **ปฏิทินการศึกษา:** `academic_terms`, `academic_calendar_events`
@@ -66,40 +66,58 @@ flowchart TB
 
 - **6 Views (`WITH (security_invoker = true)`):** `v_student_profiles` (Masked `citizen_id`), `v_student_timetable`, `v_teacher_timetable`, `v_teacher_grade_sheet`, `v_student_grades`, `v_student_financial_records`
 - **6 Stored Functions / RPCs (`SECURITY DEFINER`):**
-  - `sp_authenticate_user(p_email, p_password)`
-  - `sp_check_in_attendance(p_session_id, p_student_id, p_method)`
-  - `sp_submit_assignment(p_assignment_id, p_student_id, p_original_filename, p_file_size_bytes, p_mime_type)`
-  - `sp_submit_section_grades(p_teacher_id, p_subject_code, p_grades, p_submit_final)`
-  - `sp_request_password_reset(p_email)`
-  - `sp_reset_password(p_token, p_new_password)`
+  1. `sp_authenticate_user(p_email, p_password)`
+  2. `sp_check_in_attendance(p_session_id, p_student_id, p_method)`
+  3. `sp_submit_assignment(p_assignment_id, p_student_id, p_original_filename, p_file_size_bytes, p_mime_type)`
+  4. `sp_submit_section_grades(p_teacher_id, p_subject_code, p_grades, p_submit_final)`
+  5. `sp_request_password_reset(p_email)`
+  6. `sp_reset_password(p_token, p_new_password)`
 
 ---
 
-## 🛠️ 5. วิธีรันฐานข้อมูล Docker และแชร์ให้เพื่อนในทีมเชื่อมต่อ
+## 🛠️ 5. วิธีรันฐานข้อมูล Docker และรันแอป Flutter บนเครื่องตัวเอง
 
-### ก. เปิดฐานข้อมูล + API Server ด้วย Docker (บนเครื่องโฮสต์ / Notebook)
+### ก. คัดลอก `.env` และเปิดฐานข้อมูล Docker
 ```powershell
-docker compose -f database/university_sql_server/docker-compose.university.yml up -d --build
+copy .env.example .env
+docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env up -d --build
 ```
-ตรวจสอบว่า API พร้อมใช้งานได้ที่ `http://localhost:4000/api/health`
+ตรวจสอบสถานะ API ได้ที่ `http://localhost:4000/api/health`
 
-*(หากต้องการล้างข้อมูลและรีเซ็ตฐานข้อมูลจำลองใหม่ทั้งหมด ให้รัน `docker compose -f database/university_sql_server/docker-compose.university.yml down -v` แล้วรันคำสั่ง `up -d --build` ใหม่)*
+*(หากต้องการล้างข้อมูลและรีเซ็ตฐานข้อมูลจำลองใหม่ทั้งหมด:)*
+```powershell
+docker-compose -f database/university_sql_server/docker-compose.university.yml down -v
+docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env up -d --build
+```
 
-### ข. ตั้งค่าฝั่ง Flutter และวิธีรันแอป
-1. คัดลอก [.env.example](file:///e:/Project-APP_RMUTP/.env.example) เป็น `.env` แล้วกำหนด `UNIVERSITY_API_URL`:
-   - **รันบนเครื่องเดียวกัน:** `UNIVERSITY_API_URL=http://localhost:4000/api`
-   - **เพื่อนต่อผ่าน Wi-Fi/LAN เดียวกัน:** `UNIVERSITY_API_URL=http://<IP_Notebook>:4000/api`
-   - **เพื่อนต่อข้ามเน็ต (ผ่าน Cloudflare Tunnel):** รัน `cloudflared tunnel --url http://localhost:4000` แล้วนำลิงก์ `https://...` มาใส่ต่อท้าย `/api`
-2. รันแอป Flutter ด้วย `F5` ใน VS Code (ผ่าน [.vscode/launch.json](file:///e:/Project-APP_RMUTP/.vscode/launch.json)) หรือคำสั่ง:
-   ```powershell
-   flutter run -d chrome --dart-define-from-file=.env
-   ```
+### ข. การตั้งค่า `UNIVERSITY_API_URL` ตามอุปกรณ์ที่รัน
+- **Web (Chrome / Edge บนเครื่องเดียวกัน):** `UNIVERSITY_API_URL=http://localhost:4000/api`
+- **Android Emulator:** `UNIVERSITY_API_URL=http://10.0.2.2:4000/api`
+- **มือถือจริง / เครื่องเพื่อนใน Wi-Fi วงเดียวกัน:** `UNIVERSITY_API_URL=http://<IP_เครื่องโฮสต์>:4000/api`
+- **ต่อข้ามอินเทอร์เน็ต (Cloudflare Tunnel):** รัน `cloudflared tunnel --url http://localhost:4000` แล้วใส่ `https://<tunnel-domain>/api`
+
+### ค. รันแอป Flutter
+```powershell
+flutter pub get
+flutter run -d chrome --dart-define-from-file=.env
+```
+*(หรือกด **`F5`** ใน VS Code ผ่าน [.vscode/launch.json](file:///e:/Project-APP_RMUTP/.vscode/launch.json))*
 
 ---
 
-## 🔑 6. รายชื่อบัญชีผู้ใช้งานจริงในฐานข้อมูล (16 บัญชี)
+## 🔗 6. Handoff Notes สำหรับทีม Frontend (เมธอดที่เตรียมไว้ใน `DatabaseService`)
 
-ทุกบัญชีใช้รหัสผ่านเดียวกันคือ **`password123`** (เข้ารหัสด้วย `bcrypt` Salt Rounds = 10):
+| หน้าจอ (Frontend Screen) | สถานะปัจจุบัน | เมธอดที่เตรียมไว้พร้อมเรียกใช้ใน `DatabaseService` |
+| :--- | :--- | :--- |
+| [forgot_password_screen.dart](file:///e:/Project-APP_RMUTP/lib/screens/forgot_password_screen.dart) | ยังเป็น UI/Mock (`SnackBar`) | `DatabaseService.requestPasswordReset(email)` (ยิง `POST /api/rpc/sp_request_password_reset`) |
+| [change_password_screen.dart](file:///e:/Project-APP_RMUTP/lib/screens/change_password_screen.dart) | ยังเป็น UI/Mock (`SnackBar`) | `DatabaseService.resetPassword(token: ..., newPassword: ...)` (ยิง `POST /api/rpc/sp_reset_password`) |
+| [settings_screen.dart](file:///e:/Project-APP_RMUTP/lib/screens/settings_screen.dart) | ปุ่มแจ้งเตือน/ภาษายังเป็น local state | แนะนำเพิ่ม API/Provider สำหรับอัปเดต `users.preferred_language` และ `users.notification_enabled` ต่อยอดได้ (ส่วนปุ่ม Logout เชื่อม `logout()` + `POST /api/auth/logout` แล้ว) |
+
+---
+
+## 🔑 7. รายชื่อบัญชีผู้ใช้งานจริงในฐานข้อมูล (16 บัญชี)
+
+ทุกบัญชีใช้รหัสผ่านเดียวกันคือ **`password123`**:
 
 | บทบาท | อีเมลมหาวิทยาลัย | รหัสประจำตัว | ชื่อ - นามสกุล | ข้อมูลหลักในระบบ |
 | :--- | :--- | :--- | :--- | :--- |

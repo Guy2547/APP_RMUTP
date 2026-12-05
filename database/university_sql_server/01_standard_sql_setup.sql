@@ -876,6 +876,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
     v_actor_sid VARCHAR(15);
     v_target_sid VARCHAR(15);
@@ -983,6 +984,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_actor_sid VARCHAR(15);
     v_target_sid VARCHAR(15);
