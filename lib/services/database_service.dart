@@ -167,7 +167,7 @@ class DatabaseService {
   /// Secure Storage สำหรับเก็บ Access Token แบบเข้ารหัส (Keystore / Keychain)
   static final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
-  static const String _tokenKey = 'supabase_access_token';
+  static const String _tokenKey = 'rmutp_access_token';
 
   /// Dio client พร้อมโครงสร้าง Certificate Pinning
   /// หมายเหตุ: ต้องนำข้อมูล pin ของ SSL certificate จากเซิร์ฟเวอร์จริงมาใส่ใน _certPins
@@ -182,7 +182,7 @@ class DatabaseService {
     },
   ));
 
-  // TODO: ใส่ SHA-256 fingerprint ของ SSL certificate ของ Supabase / University API ที่นี่
+  // TODO: ใส่ SHA-256 fingerprint ของ SSL certificate ของ University API ที่นี่
   // ตัวอย่าง: 'SHA-256=xx:xx:xx:...'
   // ต้องขอข้อมูล pin จากผู้ดูแลระบบเซิร์ฟเวอร์ก่อนจึงจะใช้งานจริงได้
   // ignore: unused_field
@@ -213,13 +213,8 @@ class DatabaseService {
     DatabaseConfig.activeAccessToken = null;
   }
 
-  /// ตรวจสอบว่าสามารถติดต่อ API Server ปัจจุบันได้หรือไม่
-  static bool get canCallRemoteApi {
-    if (DatabaseConfig.currentMode == DatabaseBackendMode.universitySqlServer) {
-      return DatabaseConfig.customUniversityApiUrl.trim().isNotEmpty;
-    }
-    return DatabaseConfig.isSupabaseConfigured;
-  }
+  /// ตรวจสอบว่าสามารถติดต่อ University API Server ได้หรือไม่
+  static bool get canCallRemoteApi => DatabaseConfig.isConfigured;
 
   // ---------------------------------------------------------------------------
   // 1. ระบบตรวจสอบการเข้าสู่ระบบจริง (sp_authenticate_user + เก็บ Token)

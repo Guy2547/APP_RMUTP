@@ -39,34 +39,14 @@ class AppDatabaseProvider extends ChangeNotifier {
   List<ExamEvent> examEvents = [];
   List<String> academicCalendar = [];
 
-  DatabaseBackendMode get backendMode => DatabaseConfig.currentMode;
-
   String get backendModeLabel {
-    if (DatabaseConfig.currentMode == DatabaseBackendMode.universitySqlServer) {
-      return 'University SQL Server (Express API)';
-    }
-    return DatabaseConfig.isSupabaseConfigured
-        ? 'Supabase Cloud API (Online)'
-        : 'Supabase Cloud Mode (Ready for .env Key)';
+    return DatabaseConfig.isConfigured
+        ? 'University PostgreSQL (Docker Express API)'
+        : 'University API (Not Configured)';
   }
 
-  /// สลับโหมดฐานข้อมูลระหว่าง Supabase Cloud กับ University SQL Server
-  Future<void> setBackendMode(DatabaseBackendMode mode) async {
-    DatabaseConfig.currentMode = mode;
-    notifyListeners();
-    await refreshAllData();
-  }
-
-  /// อัปเดตการตั้งค่า URL / Key แบบ Runtime
-  Future<void> updateConnectionConfig({
-    String? supabaseUrl,
-    String? supabaseAnonKey,
-    String? universityApiUrl,
-  }) async {
-    if (supabaseUrl != null) DatabaseConfig.customSupabaseUrl = supabaseUrl.trim();
-    if (supabaseAnonKey != null) {
-      DatabaseConfig.customSupabaseAnonKey = supabaseAnonKey.trim();
-    }
+  /// อัปเดต URL ของ University API Server แบบ Runtime
+  Future<void> updateConnectionConfig({String? universityApiUrl}) async {
     if (universityApiUrl != null) {
       DatabaseConfig.customUniversityApiUrl = universityApiUrl.trim();
     }

@@ -1,14 +1,14 @@
 -- =============================================================================
--- RMUTP CAMPUS APP - STANDARD UNIVERSITY ON-PREMISE SQL SERVER SCRIPT (HARDENED)
--- ระบบที่ 2: สคริปต์ Pure Standard PostgreSQL 15 (OWASP Top 10 & CWE Top 25)
--- สำหรับติดตั้งบนเครื่องเซิร์ฟเวอร์จริงของมหาวิทยาลัย (โดยไม่พึ่งพา Supabase)
+-- RMUTP CAMPUS APP - UNIVERSITY DOCKER POSTGRESQL 15 SERVER SCRIPT (HARDENED)
+-- ระบบฐานข้อมูลเดี่ยว (Single-Database Architecture - OWASP Top 10 & CWE Top 25)
+-- สำหรับรันด้วย Docker PostgreSQL 15 / เซิร์ฟเวอร์ของมหาวิทยาลัย
 -- ทำงานร่วมกับ Node.js + Express REST API Middleware (Port 4000)
 -- =============================================================================
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- =============================================================================
--- ส่วนที่ 1: โครงสร้างตารางหลัก 23 ตาราง + ตาราง Session & Audit Trail (3NF)
+-- ส่วนที่ 1: โครงสร้างตารางหลัก 25 ตาราง (3NF + Session + Password Reset + Audit)
 -- =============================================================================
 
 -- 1. ตารางคณะวิชา (Faculties)
@@ -1154,7 +1154,10 @@ DECLARE
     v_token TEXT;
     v_hash TEXT;
 BEGIN
-    SELECT id INTO v_uid FROM public.users WHERE email = p_email AND is_active = TRUE;
+    SELECT id INTO v_uid
+    FROM public.users
+    WHERE LOWER(TRIM(email)) = LOWER(TRIM(p_email))
+      AND is_active = TRUE;
     
     IF v_uid IS NOT NULL THEN
         v_token := uuid_generate_v4()::TEXT;

@@ -1,9 +1,12 @@
 # =============================================================================
-# RMUTP University SQL Server & Node.js Express Middleware (System 2)
-# จำลองเครื่องเซิร์ฟเวอร์ฐานข้อมูลจริงของมหาวิทยาลัย (On-Premise SQL + Express API)
+# RMUTP University SQL Server & Node.js Express Middleware (Docker Single-DB)
+# รัน PostgreSQL 15 + Express JWT REST API ครบจบในชุดเดียว
 # =============================================================================
 # วิธีรัน:
-#   docker-compose -f database/university_sql_server/docker-compose.university.yml up -d --build
+#   docker compose -f database/university_sql_server/docker-compose.university.yml up -d --build
+# วิธีรีเซ็ตข้อมูลทดสอบใหม่ทั้งหมด:
+#   docker compose -f database/university_sql_server/docker-compose.university.yml down -v
+#   docker compose -f database/university_sql_server/docker-compose.university.yml up -d --build
 # =============================================================================
 
 name: rmutp-university-sql
@@ -16,14 +19,14 @@ services:
     ports:
       - "54325:5432"
     environment:
-      POSTGRES_DB: rmutp_university_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-rmutp_university_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
       - rmutp_university_sql_data:/var/lib/postgresql/data
       - ./01_standard_sql_setup.sql:/docker-entrypoint-initdb.d/01_standard_sql_setup.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d rmutp_university_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rmutp_university_db}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -43,9 +46,11 @@ services:
       PORT: 4000
       PGHOST: university-db
       PGPORT: 5432
-      PGDATABASE: rmutp_university_db
-      PGUSER: postgres
-      PGPASSWORD: postgres
+      PGDATABASE: ${POSTGRES_DB:-rmutp_university_db}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-rmutp-university-docker-jwt-secret-change-in-prod}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
 
 volumes:
   rmutp_university_sql_data:

@@ -24,12 +24,16 @@ const app = express();
 // -----------------------------------------------------------------------------
 // 1. Security Headers, CORS & Body Size Limit (CWE-20 / OWASP A05)
 // -----------------------------------------------------------------------------
+const rawOrigins = (process.env.ALLOWED_ORIGINS || '*').trim();
+const corsOrigin =
+  rawOrigins === '*'
+    ? true
+    : rawOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
+
 app.use(helmet());
 app.use(
   cors({
-    origin: process.env.ALLOWED_ORIGINS
-      ? process.env.ALLOWED_ORIGINS.split(',')
-      : true,
+    origin: corsOrigin,
     methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
     maxAge: 3600,
@@ -289,6 +293,11 @@ const RESOURCE_CONFIG = Object.freeze({
     columns: ['id', 'section_id', 'subject_code', 'title', 'description', 'due_badge', 'due_date', 'max_score', 'submitted_count', 'total_students'],
     readRoles: ['student', 'teacher', 'admin'],
   },
+  subjects: {
+    table: 'public.subjects',
+    columns: ['subject_code', 'department_id', 'name_th', 'name_en', 'credits', 'lecture_hours', 'lab_hours', 'self_study_hours', 'is_lab', 'prerequisite_code', 'description'],
+    readRoles: ['student', 'teacher', 'admin'],
+  },
   news_announcements: {
     table: 'public.news_announcements',
     columns: ['id', 'title', 'subtitle', 'news_type', 'detail', 'banner_image_url', 'button_label', 'min_gpa_required', 'author_teacher_id', 'view_count', 'published_at', 'expire_date'],
@@ -331,8 +340,10 @@ const RESOURCE_CONFIG = Object.freeze({
   notifications: {
     table: 'public.notifications',
     columns: ['id', 'student_id', 'title', 'subtitle', 'accent_color_hex', 'is_read', 'created_at'],
+    updateColumns: ['is_read'],
     studentScoped: true,
     readRoles: ['student', 'teacher', 'admin'],
+    writeRoles: ['student', 'teacher', 'admin'],
   },
   audit_logs: {
     table: 'public.audit_logs',
@@ -405,6 +416,49 @@ app.post(
   ['/api/auth/login', '/api/rpc/sp_authenticate_user', '/rest/v1/rpc/sp_authenticate_user'],
   loginLimiter,
   handleLogin
+);
+
+app.post(
+  ['/api/auth/request-password-reset', '/api/rpc/sp_request_password_reset', '/rest/v1/rpc/sp_request_password_reset'],
+  loginLimiter,
+  async (req, res, next) => {
+    try {
+      const email = String(req.body.p_email || req.body.email || '').trim();
+      if (!email || email.length > 150) {
+        return res.status(400).json({ error: 'รูปแบบอีเมลไม่ถูกต้อง' });
+      }
+      await pool.query('SELECT public.sp_request_password_reset($1::text)', [email]);
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+app.post(
+  ['/api/auth/reset-password', '/api/rpc/sp_reset_password', '/rest/v1/rpc/sp_reset_password'],
+  loginLimiter,
+  async (req, res, next) => {
+    try {
+      const token = String(req.body.p_token || req.body.token || '').trim();
+      const newPassword = String(req.body.p_new_password || req.body.new_password || '');
+      if (!token || newPassword.length < 8 || newPassword.length > 128) {
+        return res.status(400).json({ error: 'โทเค็นหรือรหัสผ่านใหม่ไม่ถูกต้อง (ต้องยาวอย่างน้อย 8 ตัวอักษร)' });
+      }
+      await withTransaction(null, async (client) => {
+        await client.query('SELECT public.sp_reset_password($1::text, $2::text)', [
+          token,
+          newPassword,
+        ]);
+      });
+      res.status(204).end();
+    } catch (err) {
+      if (err.message?.includes('โทเค็น')) {
+        return res.status(400).json({ error: 'โทเค็นไม่ถูกต้องหรือหมดอายุแล้ว' });
+      }
+      next(err);
+    }
+  }
 );
 
 // -----------------------------------------------------------------------------
@@ -548,6 +602,43 @@ function stripEqPrefix(rawVal) {
   return strVal.startsWith('eq.') ? strVal.slice(3) : strVal;
 }
 
+function appendSafeCondition(col, rawVal, clauses, values) {
+  const strVal = String(rawVal);
+  if (strVal.startsWith('in.(') && strVal.endsWith(')')) {
+    const items = strVal
+      .slice(4, -1)
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (items.length === 0) {
+      clauses.push('FALSE');
+      return;
+    }
+    values.push(items);
+    clauses.push(`${col}::text = ANY($${values.length}::text[])`);
+    return;
+  }
+  values.push(stripEqPrefix(strVal));
+  clauses.push(`${col} = $${values.length}`);
+}
+
+function resolveStudentScopeFilter(req, cfg) {
+  if (req.user.role !== 'student' || !cfg.studentScoped) {
+    return { forcedFilter: {}, error: null };
+  }
+  const reqSid = req.query.student_id ? stripEqPrefix(req.query.student_id) : null;
+  if (reqSid && reqSid !== req.user.student_id) {
+    return {
+      forcedFilter: null,
+      error: 'ไม่อนุญาตให้เข้าถึงข้อมูลของนักศึกษาท่านอื่น (IDOR Blocked)',
+    };
+  }
+  return {
+    forcedFilter: { student_id: req.user.student_id },
+    error: null,
+  };
+}
+
 function parseOrderClause(rawOrder, allowedCols) {
   if (!rawOrder) return '';
   const [rawCol, rawDir] = String(rawOrder).split('.');
@@ -569,8 +660,7 @@ function buildSafeWhereClause(queryObj, allowedCols, forcedFilter = {}) {
       continue;
     }
     if (Object.hasOwn(queryObj, col)) {
-      values.push(stripEqPrefix(queryObj[col]));
-      clauses.push(`${col} = $${values.length}`);
+      appendSafeCondition(col, queryObj[col], clauses, values);
     }
   }
 
@@ -593,7 +683,7 @@ function validateEnrollmentScores(body) {
   return null;
 }
 
-function buildPatchParts(body, queryObj, cfg) {
+function buildPatchParts(body, queryObj, cfg, forcedFilter = {}) {
   const setCols = [];
   const values = [];
   for (const col of cfg.updateColumns) {
@@ -604,9 +694,14 @@ function buildPatchParts(body, queryObj, cfg) {
 
   const whereParts = [];
   for (const col of cfg.columns) {
-    if (!Object.hasOwn(queryObj, col)) continue;
-    values.push(stripEqPrefix(queryObj[col]));
-    whereParts.push(`${col} = $${values.length}`);
+    if (Object.hasOwn(forcedFilter, col)) {
+      values.push(forcedFilter[col]);
+      whereParts.push(`${col} = $${values.length}`);
+      continue;
+    }
+    if (Object.hasOwn(queryObj, col)) {
+      appendSafeCondition(col, queryObj[col], whereParts, values);
+    }
   }
 
   return { setCols, whereParts, values };
@@ -623,13 +718,9 @@ app.get(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res, 
   }
 
   // Anti-IDOR: ถ้านักศึกษาพยายามส่ง student_id คนอื่นใน Query ให้บล็อกทันที
-  const forcedFilter = {};
-  if (req.user.role === 'student' && cfg.studentScoped) {
-    const reqSid = req.query.student_id ? stripEqPrefix(req.query.student_id) : null;
-    if (reqSid && reqSid !== req.user.student_id) {
-      return res.status(403).json({ error: 'ไม่อนุญาตให้เข้าถึงข้อมูลของนักศึกษาท่านอื่น (IDOR Blocked)' });
-    }
-    forcedFilter.student_id = req.user.student_id;
+  const { forcedFilter, error: scopeError } = resolveStudentScopeFilter(req, cfg);
+  if (scopeError) {
+    return res.status(403).json({ error: scopeError });
   }
 
   try {
@@ -701,7 +792,12 @@ app.patch(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res
 
   const permittedRoles = cfg.writeRoles || [];
   if (!permittedRoles.includes(req.user.role)) {
-    return res.status(403).json({ error: 'เฉพาะอาจารย์หรือผู้ดูแลระบบเท่านั้นที่แก้ไขข้อมูลส่วนนี้ได้' });
+    return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลส่วนนี้' });
+  }
+
+  const { forcedFilter, error: scopeError } = resolveStudentScopeFilter(req, cfg);
+  if (scopeError) {
+    return res.status(403).json({ error: scopeError });
   }
 
   try {
@@ -713,7 +809,12 @@ app.patch(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res
       }
     }
 
-    const { setCols, whereParts, values } = buildPatchParts(body, req.query, cfg);
+    const { setCols, whereParts, values } = buildPatchParts(
+      body,
+      req.query,
+      cfg,
+      forcedFilter
+    );
     if (setCols.length === 0) {
       return res.status(400).json({ error: 'ไม่มีฟิลด์ที่ได้รับอนุญาตให้แก้ไข' });
     }
