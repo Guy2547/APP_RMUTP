@@ -19,14 +19,31 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { Pool } = require('pg');
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+if (IS_PROD) {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error('FATAL: JWT_SECRET must be at least 32 characters in production');
+  }
+  if (!process.env.PGPASSWORD) {
+    throw new Error('FATAL: PGPASSWORD must be set in production');
+  }
+}
+
+class ValidationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}
+
 const app = express();
 
 // -----------------------------------------------------------------------------
 // 1. Security Headers, CORS & Body Size Limit (CWE-20 / OWASP A05)
 // -----------------------------------------------------------------------------
-const rawOrigins = (process.env.ALLOWED_ORIGINS || '*').trim();
+const rawOrigins = (process.env.ALLOWED_ORIGINS || (IS_PROD ? '' : '*')).trim();
 const corsOrigin =
-  rawOrigins === '*'
+  !IS_PROD && rawOrigins === '*'
     ? true
     : rawOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
 
@@ -80,12 +97,12 @@ const pool = new Pool({
   port: Number.parseInt(process.env.PGPORT || '54325', 10),
   database: process.env.PGDATABASE || 'rmutp_university_db',
   user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || 'postgres',
+  password: process.env.PGPASSWORD ?? (IS_PROD ? undefined : 'postgres'),
   max: 20,
   idleTimeoutMillis: 30000,
 });
 
-// ใช้ Secret จาก Environment Variable (กรณี Dev ใน Docker มีค่า Random ประจำ Process สำรอง)
+// ใช้ Secret จาก Environment Variable (Production บังคับต้องตั้งค่าใน env >= 32 ตัวอักษร)
 const JWT_SECRET =
   process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
@@ -142,14 +159,28 @@ function verifyJwt(token) {
     return null;
   }
 
-  const decoded = JSON.parse(base64UrlDecode(body));
-  if (!decoded.exp || decoded.exp < Math.floor(Date.now() / 1000)) {
+  try {
+    const decodedHeader = JSON.parse(base64UrlDecode(header));
+    if (decodedHeader?.alg !== 'HS256' || decodedHeader?.typ !== 'JWT') {
+      return null;
+    }
+
+    const decoded = JSON.parse(base64UrlDecode(body));
+    if (
+      typeof decoded?.exp !== 'number' ||
+      decoded.exp < Math.floor(Date.now() / 1000) ||
+      typeof decoded?.sub !== 'string' ||
+      typeof decoded?.sid !== 'string'
+    ) {
+      return null;
+    }
+    return decoded;
+  } catch {
     return null;
   }
-  return decoded;
 }
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนทำรายการ' });
@@ -161,8 +192,42 @@ function requireAuth(req, res, next) {
       .status(401)
       .json({ error: 'โทเค็นยืนยันตัวตนไม่ถูกต้องหรือหมดอายุแล้ว' });
   }
-  req.user = decoded;
-  return next();
+
+  try {
+    const result = await pool.query(
+      `SELECT u.is_active, u.updated_at, us.id AS session_id
+       FROM public.users u
+       LEFT JOIN public.user_sessions us
+         ON us.user_id = u.id
+        AND us.token_hash = $2
+        AND us.expires_at > NOW()
+       WHERE u.id = $1
+       LIMIT 1`,
+      [decoded.sub, decoded.sid]
+    );
+
+    const row = result.rows[0];
+    const updatedAtSec = row?.updated_at
+      ? Math.floor(new Date(row.updated_at).getTime() / 1000)
+      : 0;
+    const isRevoked =
+      !row ||
+      !row.is_active ||
+      !row.session_id ||
+      typeof decoded.iat !== 'number' ||
+      decoded.iat < updatedAtSec;
+
+    if (isRevoked) {
+      return res
+        .status(401)
+        .json({ error: 'เซสชันถูกเพิกถอนหรือรหัสผ่านถูกเปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่' });
+    }
+
+    req.user = decoded;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 }
 
 function requireRole(...allowedRoles) {
@@ -384,21 +449,29 @@ const handleLogin = async (req, res, next) => {
     }
 
     const result = await pool.query(
-      'SELECT user_id, email, role, student_id, teacher_id, display_name, subtitle_info, gpax, current_term_gpa, earned_credits, total_credits_required FROM public.sp_authenticate_user($1, $2)',
+      'SELECT user_id, email, role, student_id, teacher_id, display_name, subtitle_info, gpax, current_term_gpa, earned_credits, total_credits_required, session_token FROM public.sp_authenticate_user($1, $2)',
       [email, password]
     );
 
     if (result.rows.length === 0) {
+      const normalizedEmail = email.toLowerCase();
+      await pool.query(
+        `INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_record_id, new_data)
+         VALUES ($1::varchar, 'anonymous', 'USER_LOGIN_FAILED', 'users', $2::varchar, jsonb_build_object('email', $3::text, 'failed_at', NOW()))`,
+        [normalizedEmail.slice(0, 50), normalizedEmail.slice(0, 100), normalizedEmail]
+      );
       return res.status(401).json({ error: 'อีเมลมหาวิทยาลัย หรือ รหัสผ่านไม่ถูกต้อง' });
     }
 
-    const userRow = result.rows[0];
+    const { session_token: rawSessionToken, ...userRow } = result.rows[0];
+    const sid = crypto.createHash('sha256').update(rawSessionToken).digest('hex');
     const accessToken = signJwt({
       sub: userRow.user_id,
       email: userRow.email,
       role: userRow.role,
       student_id: userRow.student_id,
       teacher_id: userRow.teacher_id,
+      sid,
     });
 
     res.json([
@@ -417,6 +490,30 @@ app.post(
   loginLimiter,
   handleLogin
 );
+
+app.post('/api/auth/logout', requireAuth, async (req, res, next) => {
+  try {
+    await withTransaction(req.user, async (client) => {
+      await client.query(
+        'DELETE FROM public.user_sessions WHERE user_id = $1 AND token_hash = $2',
+        [req.user.sub, req.user.sid]
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_record_id, new_data)
+         VALUES ($1, $2, 'USER_LOGOUT', 'user_sessions', $3, jsonb_build_object('email', $4::text, 'logout_at', NOW()))`,
+        [
+          req.user.student_id || req.user.teacher_id || req.user.sub,
+          req.user.role,
+          req.user.sub,
+          req.user.email,
+        ]
+      );
+    });
+    res.json({ message: 'ออกจากระบบสำเร็จ' });
+  } catch (err) {
+    next(err);
+  }
+});
 
 app.post(
   ['/api/auth/request-password-reset', '/api/rpc/sp_request_password_reset', '/rest/v1/rpc/sp_request_password_reset'],
@@ -613,6 +710,9 @@ function appendSafeCondition(col, rawVal, clauses, values) {
     if (items.length === 0) {
       clauses.push('FALSE');
       return;
+    }
+    if (items.length > 50) {
+      throw new ValidationError('ตัวกรอง in.() รองรับได้สูงสุด 50 รายการต่อคำขอ');
     }
     values.push(items);
     clauses.push(`${col}::text = ANY($${values.length}::text[])`);
@@ -839,17 +939,36 @@ app.patch(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res
 // 9. Global Error Handler (CWE-209: ห้ามพ่น SQL Error หรือ Stack Trace กลับให้ Client)
 // -----------------------------------------------------------------------------
 app.use((err, req, res, _next) => {
+  if (err instanceof ValidationError) {
+    return res.status(400).json({ error: err.message });
+  }
   console.error('[RMUTP API Internal Error]', {
     path: req.path,
     method: req.method,
     message: err.message,
   });
-  res.status(500).json({
+  return res.status(500).json({
     error: 'เกิดข้อผิดพลาดภายในระบบฐานข้อมูล กรุณาลองใหม่อีกครั้ง',
   });
 });
 
 const PORT = Number.parseInt(process.env.PORT || '4000', 10);
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`RMUTP Hardened University Express API running on port ${PORT}`);
 });
+
+function gracefulShutdown(signal) {
+  console.log(`[RMUTP API] Received ${signal}, shutting down gracefully...`);
+  server.close(async () => {
+    try {
+      await pool.end();
+      process.exit(0);
+    } catch {
+      process.exit(1);
+    }
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
