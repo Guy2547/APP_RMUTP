@@ -1,14 +1,14 @@
 -- =============================================================================
--- RMUTP CAMPUS APP - STANDARD UNIVERSITY ON-PREMISE SQL SERVER SCRIPT (HARDENED)
--- ระบบที่ 2: สคริปต์ Pure Standard PostgreSQL 15 (OWASP Top 10 & CWE Top 25)
--- สำหรับติดตั้งบนเครื่องเซิร์ฟเวอร์จริงของมหาวิทยาลัย (โดยไม่พึ่งพา Supabase)
+-- RMUTP CAMPUS APP - UNIVERSITY DOCKER POSTGRESQL 15 SERVER SCRIPT (HARDENED)
+-- ระบบฐานข้อมูลเดี่ยว (Single-Database Architecture - OWASP Top 10 & CWE Top 25)
+-- สำหรับรันด้วย Docker PostgreSQL 15 / เซิร์ฟเวอร์ของมหาวิทยาลัย
 -- ทำงานร่วมกับ Node.js + Express REST API Middleware (Port 4000)
 -- =============================================================================
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- =============================================================================
--- ส่วนที่ 1: โครงสร้างตารางหลัก 23 ตาราง + ตาราง Session & Audit Trail (3NF)
+-- ส่วนที่ 1: โครงสร้างตารางหลัก 25 ตาราง (3NF + Session + Password Reset + Audit)
 -- =============================================================================
 
 -- 1. ตารางคณะวิชา (Faculties)
@@ -876,6 +876,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
     v_actor_sid VARCHAR(15);
     v_target_sid VARCHAR(15);
@@ -983,6 +984,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_actor_sid VARCHAR(15);
     v_target_sid VARCHAR(15);
@@ -1142,59 +1144,82 @@ $$;
 -- ระบบลืม / เปลี่ยนรหัสผ่าน (Password Reset - CWE-287, CWE-613)
 -- =============================================================================
 
--- ขอรีเซ็ตรหัสผ่าน: สร้างโทเค็นใช้ครั้งเดียว (ไม่เปิดเผยว่ามีอีเมลนี้หรือไม่ ป้องกัน user enumeration)
+-- ขอรีเซ็ตรหัสผ่าน: สร้างโทเค็น CSPRNG ใช้ครั้งเดียว (ไม่เปิดเผยว่ามีอีเมลนี้หรือไม่ ป้องกัน user enumeration)
 CREATE OR REPLACE FUNCTION public.sp_request_password_reset(p_email TEXT)
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
     v_uid UUID;
     v_token TEXT;
     v_hash TEXT;
 BEGIN
-    SELECT id INTO v_uid FROM public.users WHERE email = p_email AND is_active = TRUE;
-    
+    SELECT id INTO v_uid
+    FROM public.users
+    WHERE LOWER(TRIM(email)) = LOWER(TRIM(p_email))
+      AND is_active = TRUE;
+
     IF v_uid IS NOT NULL THEN
-        v_token := uuid_generate_v4()::TEXT;
+        DELETE FROM public.password_reset_tokens
+        WHERE user_id = v_uid
+          AND used_at IS NULL;
+
+        v_token := encode(gen_random_bytes(32), 'hex');
         v_hash := encode(digest(v_token, 'sha256'), 'hex');
-        
+
         INSERT INTO public.password_reset_tokens (user_id, token_hash, expires_at)
         VALUES (v_uid, v_hash, NOW() + INTERVAL '30 minutes');
     END IF;
 END;
 $$;
 
--- รีเซ็ตรหัสผ่านด้วยโทเค็นที่ส่งไปยังอีเมล
+-- รีเซ็ตรหัสผ่านด้วยโทเค็นที่ส่งไปยังอีเมล (bcrypt cost 12 + เพิกถอนทุก Session เดิม + Audit Log)
 CREATE OR REPLACE FUNCTION public.sp_reset_password(p_token TEXT, p_new_password TEXT)
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
     v_uid UUID;
+    v_role TEXT;
     v_hash TEXT := encode(digest(p_token, 'sha256'), 'hex');
 BEGIN
-    SELECT user_id INTO v_uid
-    FROM public.password_reset_tokens
-    WHERE token_hash = v_hash
-      AND used_at IS NULL
-      AND expires_at > NOW();
-    
+    SELECT prt.user_id, u.role INTO v_uid, v_role
+    FROM public.password_reset_tokens prt
+    JOIN public.users u ON u.id = prt.user_id
+    WHERE prt.token_hash = v_hash
+      AND prt.used_at IS NULL
+      AND prt.expires_at > NOW()
+      AND u.is_active = TRUE;
+
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'โทเค็นไม่ถูกต้องหรือหมดอายุแล้ว';
     END IF;
-    
+
     UPDATE public.users
-    SET password_hash = crypt(p_new_password, gen_salt('bf', 10)),
+    SET password_hash = crypt(p_new_password, gen_salt('bf', 12)),
         updated_at = NOW()
     WHERE id = v_uid;
-    
+
     UPDATE public.password_reset_tokens
     SET used_at = NOW()
     WHERE token_hash = v_hash;
+
+    DELETE FROM public.user_sessions
+    WHERE user_id = v_uid;
+
+    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_record_id, new_data)
+    VALUES (
+        v_uid::TEXT,
+        COALESCE(v_role, 'user'),
+        'PASSWORD_RESET',
+        'users',
+        v_uid::TEXT,
+        jsonb_build_object('reset_at', NOW())
+    );
 END;
 $$;
 

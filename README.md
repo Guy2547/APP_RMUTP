@@ -1,8 +1,39 @@
 # rmutp_campus_app
 
-RMUTP Campus App — UI Prototype (Android + iOS)
+RMUTP Campus App — UI Prototype (Android + iOS + Web)
 
-แอปต้นแบบสำหรับมหาวิทยาลัยเทคโนโลยีราชมงคลพระนคร (RMUTP) เขียนด้วย Flutter / Dart ออกแบบ UI ให้ตรงกับหน้าจอ RMUTP Student Portal จริง (สไตล์ iPhone 17 Pro) รองรับสลับบทบาท **นักศึกษา / อาจารย์** และเชื่อมต่อฐานข้อมูล Dual-Database (Supabase Cloud + University SQL Server)
+แอปต้นแบบสำหรับมหาวิทยาลัยเทคโนโลยีราชมงคลพระนคร (RMUTP) เขียนด้วย Flutter / Dart ออกแบบ UI ให้ตรงกับหน้าจอ RMUTP Student Portal จริง รองรับบทบาท **นักศึกษา / อาจารย์** และเชื่อมต่อฐานข้อมูลระบบเดียว (**Docker PostgreSQL 15 + Node.js/Express REST API**) ตามมาตรฐานความปลอดภัย OWASP Top 10 & CWE Top 25
+
+---
+
+## Quick Start (เปิดฐานข้อมูล Docker + รันแอปบนเครื่องตัวเองได้ทันที)
+
+ไม่ต้องพึ่งเครื่องโฮสต์หรือ Cloud ภายนอก สามารถรันฐานข้อมูลและ API Server บนเครื่องตัวเองได้ใน 3 ขั้นตอน:
+
+1. **คัดลอกไฟล์ตั้งค่า:**
+   ```powershell
+   copy .env.example .env
+   ```
+   *(ค่าเริ่มต้นใน `.env`: `UNIVERSITY_API_URL=http://localhost:4000/api` — หากทดสอบบน **Android Emulator** ให้ใช้ `http://10.0.2.2:4000/api` หรือบน **มือถือจริง/เครื่องเพื่อนในวง LAN** ให้ใช้ `http://<IP_เครื่องโฮสต์>:4000/api`)*
+2. **เปิดฐานข้อมูล PostgreSQL 15 + Express API ด้วย Docker:**
+   ```powershell
+   docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env up -d --build
+   ```
+   *(หากต้องการรีเซ็ตข้อมูลทดสอบใหม่ทั้งหมด: รัน `docker-compose -f database/university_sql_server/docker-compose.university.yml down -v` แล้วรันคำสั่งด้านบนใหม่)*
+3. **รันแอป Flutter (Web Chrome / มือถือ):**
+   ```powershell
+   flutter pub get
+   flutter run -d chrome --dart-define-from-file=.env
+   ```
+   *(หรือกด `F5` ใน VS Code)*
+
+**บัญชีทดสอบในฐานข้อมูล (รหัสผ่านทุกบัญชี: `password123`):**
+- **นักศึกษา:** `650602001` – `650602012` (หรือ `s650602001@rmutp.ac.th`)
+- **อาจารย์:** `surachai.w@rmutp.ac.th` (`naphat.c@rmutp.ac.th`, `kittipong.t@rmutp.ac.th`, `praewpan.s@rmutp.ac.th`)
+
+ดูรายละเอียดสถาปัตยกรรมฐานข้อมูลทั้งหมดได้ที่ [DATABASE_GUIDE.md](DATABASE_GUIDE.md)
+
+---
 
 ## เทคโนโลยีที่ใช้
 

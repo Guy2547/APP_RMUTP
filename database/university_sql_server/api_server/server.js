@@ -19,17 +19,38 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { Pool } = require('pg');
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+if (IS_PROD) {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error('FATAL: JWT_SECRET must be at least 32 characters in production');
+  }
+  if (!process.env.PGPASSWORD) {
+    throw new Error('FATAL: PGPASSWORD must be set in production');
+  }
+}
+
+class ValidationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}
+
 const app = express();
 
 // -----------------------------------------------------------------------------
 // 1. Security Headers, CORS & Body Size Limit (CWE-20 / OWASP A05)
 // -----------------------------------------------------------------------------
+const rawOrigins = (process.env.ALLOWED_ORIGINS || (IS_PROD ? '' : '*')).trim();
+const corsOrigin =
+  !IS_PROD && rawOrigins === '*'
+    ? true
+    : rawOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
+
 app.use(helmet());
 app.use(
   cors({
-    origin: process.env.ALLOWED_ORIGINS
-      ? process.env.ALLOWED_ORIGINS.split(',')
-      : true,
+    origin: corsOrigin,
     methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
     maxAge: 3600,
@@ -76,12 +97,12 @@ const pool = new Pool({
   port: Number.parseInt(process.env.PGPORT || '54325', 10),
   database: process.env.PGDATABASE || 'rmutp_university_db',
   user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || 'postgres',
+  password: process.env.PGPASSWORD ?? (IS_PROD ? undefined : 'postgres'),
   max: 20,
   idleTimeoutMillis: 30000,
 });
 
-// ใช้ Secret จาก Environment Variable (กรณี Dev ใน Docker มีค่า Random ประจำ Process สำรอง)
+// ใช้ Secret จาก Environment Variable (Production บังคับต้องตั้งค่าใน env >= 32 ตัวอักษร)
 const JWT_SECRET =
   process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
@@ -138,14 +159,28 @@ function verifyJwt(token) {
     return null;
   }
 
-  const decoded = JSON.parse(base64UrlDecode(body));
-  if (!decoded.exp || decoded.exp < Math.floor(Date.now() / 1000)) {
+  try {
+    const decodedHeader = JSON.parse(base64UrlDecode(header));
+    if (decodedHeader?.alg !== 'HS256' || decodedHeader?.typ !== 'JWT') {
+      return null;
+    }
+
+    const decoded = JSON.parse(base64UrlDecode(body));
+    if (
+      typeof decoded?.exp !== 'number' ||
+      decoded.exp < Math.floor(Date.now() / 1000) ||
+      typeof decoded?.sub !== 'string' ||
+      typeof decoded?.sid !== 'string'
+    ) {
+      return null;
+    }
+    return decoded;
+  } catch {
     return null;
   }
-  return decoded;
 }
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนทำรายการ' });
@@ -157,8 +192,42 @@ function requireAuth(req, res, next) {
       .status(401)
       .json({ error: 'โทเค็นยืนยันตัวตนไม่ถูกต้องหรือหมดอายุแล้ว' });
   }
-  req.user = decoded;
-  return next();
+
+  try {
+    const result = await pool.query(
+      `SELECT u.is_active, u.updated_at, us.id AS session_id
+       FROM public.users u
+       LEFT JOIN public.user_sessions us
+         ON us.user_id = u.id
+        AND us.token_hash = $2
+        AND us.expires_at > NOW()
+       WHERE u.id = $1
+       LIMIT 1`,
+      [decoded.sub, decoded.sid]
+    );
+
+    const row = result.rows[0];
+    const updatedAtSec = row?.updated_at
+      ? Math.floor(new Date(row.updated_at).getTime() / 1000)
+      : 0;
+    const isRevoked =
+      !row ||
+      !row.is_active ||
+      !row.session_id ||
+      typeof decoded.iat !== 'number' ||
+      decoded.iat < updatedAtSec;
+
+    if (isRevoked) {
+      return res
+        .status(401)
+        .json({ error: 'เซสชันถูกเพิกถอนหรือรหัสผ่านถูกเปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่' });
+    }
+
+    req.user = decoded;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 }
 
 function requireRole(...allowedRoles) {
@@ -289,6 +358,11 @@ const RESOURCE_CONFIG = Object.freeze({
     columns: ['id', 'section_id', 'subject_code', 'title', 'description', 'due_badge', 'due_date', 'max_score', 'submitted_count', 'total_students'],
     readRoles: ['student', 'teacher', 'admin'],
   },
+  subjects: {
+    table: 'public.subjects',
+    columns: ['subject_code', 'department_id', 'name_th', 'name_en', 'credits', 'lecture_hours', 'lab_hours', 'self_study_hours', 'is_lab', 'prerequisite_code', 'description'],
+    readRoles: ['student', 'teacher', 'admin'],
+  },
   news_announcements: {
     table: 'public.news_announcements',
     columns: ['id', 'title', 'subtitle', 'news_type', 'detail', 'banner_image_url', 'button_label', 'min_gpa_required', 'author_teacher_id', 'view_count', 'published_at', 'expire_date'],
@@ -331,8 +405,10 @@ const RESOURCE_CONFIG = Object.freeze({
   notifications: {
     table: 'public.notifications',
     columns: ['id', 'student_id', 'title', 'subtitle', 'accent_color_hex', 'is_read', 'created_at'],
+    updateColumns: ['is_read'],
     studentScoped: true,
     readRoles: ['student', 'teacher', 'admin'],
+    writeRoles: ['student', 'teacher', 'admin'],
   },
   audit_logs: {
     table: 'public.audit_logs',
@@ -373,21 +449,29 @@ const handleLogin = async (req, res, next) => {
     }
 
     const result = await pool.query(
-      'SELECT user_id, email, role, student_id, teacher_id, display_name, subtitle_info, gpax, current_term_gpa, earned_credits, total_credits_required FROM public.sp_authenticate_user($1, $2)',
+      'SELECT user_id, email, role, student_id, teacher_id, display_name, subtitle_info, gpax, current_term_gpa, earned_credits, total_credits_required, session_token FROM public.sp_authenticate_user($1, $2)',
       [email, password]
     );
 
     if (result.rows.length === 0) {
+      const normalizedEmail = email.toLowerCase();
+      await pool.query(
+        `INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_record_id, new_data)
+         VALUES ($1::varchar, 'anonymous', 'USER_LOGIN_FAILED', 'users', $2::varchar, jsonb_build_object('email', $3::text, 'failed_at', NOW()))`,
+        [normalizedEmail.slice(0, 50), normalizedEmail.slice(0, 100), normalizedEmail]
+      );
       return res.status(401).json({ error: 'อีเมลมหาวิทยาลัย หรือ รหัสผ่านไม่ถูกต้อง' });
     }
 
-    const userRow = result.rows[0];
+    const { session_token: rawSessionToken, ...userRow } = result.rows[0];
+    const sid = crypto.createHash('sha256').update(rawSessionToken).digest('hex');
     const accessToken = signJwt({
       sub: userRow.user_id,
       email: userRow.email,
       role: userRow.role,
       student_id: userRow.student_id,
       teacher_id: userRow.teacher_id,
+      sid,
     });
 
     res.json([
@@ -405,6 +489,73 @@ app.post(
   ['/api/auth/login', '/api/rpc/sp_authenticate_user', '/rest/v1/rpc/sp_authenticate_user'],
   loginLimiter,
   handleLogin
+);
+
+app.post('/api/auth/logout', requireAuth, async (req, res, next) => {
+  try {
+    await withTransaction(req.user, async (client) => {
+      await client.query(
+        'DELETE FROM public.user_sessions WHERE user_id = $1 AND token_hash = $2',
+        [req.user.sub, req.user.sid]
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_record_id, new_data)
+         VALUES ($1, $2, 'USER_LOGOUT', 'user_sessions', $3, jsonb_build_object('email', $4::text, 'logout_at', NOW()))`,
+        [
+          req.user.student_id || req.user.teacher_id || req.user.sub,
+          req.user.role,
+          req.user.sub,
+          req.user.email,
+        ]
+      );
+    });
+    res.json({ message: 'ออกจากระบบสำเร็จ' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post(
+  ['/api/auth/request-password-reset', '/api/rpc/sp_request_password_reset', '/rest/v1/rpc/sp_request_password_reset'],
+  loginLimiter,
+  async (req, res, next) => {
+    try {
+      const email = String(req.body.p_email || req.body.email || '').trim();
+      if (!email || email.length > 150) {
+        return res.status(400).json({ error: 'รูปแบบอีเมลไม่ถูกต้อง' });
+      }
+      await pool.query('SELECT public.sp_request_password_reset($1::text)', [email]);
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+app.post(
+  ['/api/auth/reset-password', '/api/rpc/sp_reset_password', '/rest/v1/rpc/sp_reset_password'],
+  loginLimiter,
+  async (req, res, next) => {
+    try {
+      const token = String(req.body.p_token || req.body.token || '').trim();
+      const newPassword = String(req.body.p_new_password || req.body.new_password || '');
+      if (!token || newPassword.length < 8 || newPassword.length > 128) {
+        return res.status(400).json({ error: 'โทเค็นหรือรหัสผ่านใหม่ไม่ถูกต้อง (ต้องยาวอย่างน้อย 8 ตัวอักษร)' });
+      }
+      await withTransaction(null, async (client) => {
+        await client.query('SELECT public.sp_reset_password($1::text, $2::text)', [
+          token,
+          newPassword,
+        ]);
+      });
+      res.status(204).end();
+    } catch (err) {
+      if (err.message?.includes('โทเค็น')) {
+        return res.status(400).json({ error: 'โทเค็นไม่ถูกต้องหรือหมดอายุแล้ว' });
+      }
+      next(err);
+    }
+  }
 );
 
 // -----------------------------------------------------------------------------
@@ -548,6 +699,46 @@ function stripEqPrefix(rawVal) {
   return strVal.startsWith('eq.') ? strVal.slice(3) : strVal;
 }
 
+function appendSafeCondition(col, rawVal, clauses, values) {
+  const strVal = String(rawVal);
+  if (strVal.startsWith('in.(') && strVal.endsWith(')')) {
+    const items = strVal
+      .slice(4, -1)
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (items.length === 0) {
+      clauses.push('FALSE');
+      return;
+    }
+    if (items.length > 50) {
+      throw new ValidationError('ตัวกรอง in.() รองรับได้สูงสุด 50 รายการต่อคำขอ');
+    }
+    values.push(items);
+    clauses.push(`${col}::text = ANY($${values.length}::text[])`);
+    return;
+  }
+  values.push(stripEqPrefix(strVal));
+  clauses.push(`${col} = $${values.length}`);
+}
+
+function resolveStudentScopeFilter(req, cfg) {
+  if (req.user.role !== 'student' || !cfg.studentScoped) {
+    return { forcedFilter: {}, error: null };
+  }
+  const reqSid = req.query.student_id ? stripEqPrefix(req.query.student_id) : null;
+  if (reqSid && reqSid !== req.user.student_id) {
+    return {
+      forcedFilter: null,
+      error: 'ไม่อนุญาตให้เข้าถึงข้อมูลของนักศึกษาท่านอื่น (IDOR Blocked)',
+    };
+  }
+  return {
+    forcedFilter: { student_id: req.user.student_id },
+    error: null,
+  };
+}
+
 function parseOrderClause(rawOrder, allowedCols) {
   if (!rawOrder) return '';
   const [rawCol, rawDir] = String(rawOrder).split('.');
@@ -569,8 +760,7 @@ function buildSafeWhereClause(queryObj, allowedCols, forcedFilter = {}) {
       continue;
     }
     if (Object.hasOwn(queryObj, col)) {
-      values.push(stripEqPrefix(queryObj[col]));
-      clauses.push(`${col} = $${values.length}`);
+      appendSafeCondition(col, queryObj[col], clauses, values);
     }
   }
 
@@ -593,7 +783,7 @@ function validateEnrollmentScores(body) {
   return null;
 }
 
-function buildPatchParts(body, queryObj, cfg) {
+function buildPatchParts(body, queryObj, cfg, forcedFilter = {}) {
   const setCols = [];
   const values = [];
   for (const col of cfg.updateColumns) {
@@ -604,9 +794,14 @@ function buildPatchParts(body, queryObj, cfg) {
 
   const whereParts = [];
   for (const col of cfg.columns) {
-    if (!Object.hasOwn(queryObj, col)) continue;
-    values.push(stripEqPrefix(queryObj[col]));
-    whereParts.push(`${col} = $${values.length}`);
+    if (Object.hasOwn(forcedFilter, col)) {
+      values.push(forcedFilter[col]);
+      whereParts.push(`${col} = $${values.length}`);
+      continue;
+    }
+    if (Object.hasOwn(queryObj, col)) {
+      appendSafeCondition(col, queryObj[col], whereParts, values);
+    }
   }
 
   return { setCols, whereParts, values };
@@ -623,13 +818,9 @@ app.get(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res, 
   }
 
   // Anti-IDOR: ถ้านักศึกษาพยายามส่ง student_id คนอื่นใน Query ให้บล็อกทันที
-  const forcedFilter = {};
-  if (req.user.role === 'student' && cfg.studentScoped) {
-    const reqSid = req.query.student_id ? stripEqPrefix(req.query.student_id) : null;
-    if (reqSid && reqSid !== req.user.student_id) {
-      return res.status(403).json({ error: 'ไม่อนุญาตให้เข้าถึงข้อมูลของนักศึกษาท่านอื่น (IDOR Blocked)' });
-    }
-    forcedFilter.student_id = req.user.student_id;
+  const { forcedFilter, error: scopeError } = resolveStudentScopeFilter(req, cfg);
+  if (scopeError) {
+    return res.status(403).json({ error: scopeError });
   }
 
   try {
@@ -701,7 +892,12 @@ app.patch(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res
 
   const permittedRoles = cfg.writeRoles || [];
   if (!permittedRoles.includes(req.user.role)) {
-    return res.status(403).json({ error: 'เฉพาะอาจารย์หรือผู้ดูแลระบบเท่านั้นที่แก้ไขข้อมูลส่วนนี้ได้' });
+    return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลส่วนนี้' });
+  }
+
+  const { forcedFilter, error: scopeError } = resolveStudentScopeFilter(req, cfg);
+  if (scopeError) {
+    return res.status(403).json({ error: scopeError });
   }
 
   try {
@@ -713,7 +909,12 @@ app.patch(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res
       }
     }
 
-    const { setCols, whereParts, values } = buildPatchParts(body, req.query, cfg);
+    const { setCols, whereParts, values } = buildPatchParts(
+      body,
+      req.query,
+      cfg,
+      forcedFilter
+    );
     if (setCols.length === 0) {
       return res.status(400).json({ error: 'ไม่มีฟิลด์ที่ได้รับอนุญาตให้แก้ไข' });
     }
@@ -738,17 +939,36 @@ app.patch(['/api/:resource', '/rest/v1/:resource'], requireAuth, async (req, res
 // 9. Global Error Handler (CWE-209: ห้ามพ่น SQL Error หรือ Stack Trace กลับให้ Client)
 // -----------------------------------------------------------------------------
 app.use((err, req, res, _next) => {
+  if (err instanceof ValidationError) {
+    return res.status(400).json({ error: err.message });
+  }
   console.error('[RMUTP API Internal Error]', {
     path: req.path,
     method: req.method,
     message: err.message,
   });
-  res.status(500).json({
+  return res.status(500).json({
     error: 'เกิดข้อผิดพลาดภายในระบบฐานข้อมูล กรุณาลองใหม่อีกครั้ง',
   });
 });
 
 const PORT = Number.parseInt(process.env.PORT || '4000', 10);
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`RMUTP Hardened University Express API running on port ${PORT}`);
 });
+
+function gracefulShutdown(signal) {
+  console.log(`[RMUTP API] Received ${signal}, shutting down gracefully...`);
+  server.close(async () => {
+    try {
+      await pool.end();
+      process.exit(0);
+    } catch {
+      process.exit(1);
+    }
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

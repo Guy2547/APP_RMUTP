@@ -1,96 +1,39 @@
 // =============================================================================
 // lib/services/database_config.dart
-// การตั้งค่าการเชื่อมต่อฐานข้อมูล 2 ระบบควบคู่กัน (Dual-Database Architecture):
-//   1. ระบบที่ 1: Supabase Cloud API (PostgREST / RPC + Session Token & Strict RLS)
-//   2. ระบบที่ 2: Standard University SQL Server (ผ่าน Node.js/Express JWT API)
+// การตั้งค่าการเชื่อมต่อฐานข้อมูลหลักระบบเดียว (Single-Database Architecture):
+//   University PostgreSQL 15 Server + Node.js/Express JWT REST API (Docker Port 4000)
 // =============================================================================
 
-enum DatabaseBackendMode {
-  supabaseCloud,
-  universitySqlServer,
-}
-
 class DatabaseConfig {
-  /// โหมดเริ่มต้นจาก Environment Variable (DB_BACKEND_MODE)
-  static const String _envMode = String.fromEnvironment(
-    'DB_BACKEND_MODE',
-    defaultValue: 'supabase',
-  );
-
-  /// URL ของ Supabase Cloud (ดึงจาก --dart-define-from-file=.env)
-  static const String envSupabaseUrl = String.fromEnvironment(
-    'SUPABASE_URL',
-    defaultValue: '',
-  );
-
-  /// Public Anon Key ของ Supabase Cloud (ดึงจาก --dart-define-from-file=.env)
-  static const String envSupabaseAnonKey = String.fromEnvironment(
-    'SUPABASE_ANON_KEY',
-    defaultValue: '',
-  );
-
-  /// URL ของ Node.js + Express REST API Middleware สำหรับเซิร์ฟเวอร์ SQL ของมหาวิทยาลัย
+  /// URL ของ Node.js + Express REST API Middleware (ดึงจาก --dart-define-from-file=.env)
   static const String envUniversityApiUrl = String.fromEnvironment(
     'UNIVERSITY_API_URL',
     defaultValue: 'http://localhost:4000/api',
   );
 
-  // Runtime mutable state (รองรับการสลับโหมดสดๆ ในหน้า Login)
-  static DatabaseBackendMode currentMode =
-      _envMode == 'university_sql'
-          ? DatabaseBackendMode.universitySqlServer
-          : DatabaseBackendMode.supabaseCloud;
-
-  static String customSupabaseUrl = envSupabaseUrl;
-  static String customSupabaseAnonKey = envSupabaseAnonKey;
+  /// URL ปัจจุบันของ API Server (รองรับการสลับเป็น LAN IP หรือ Tunnel URL แบบ Runtime)
   static String customUniversityApiUrl = envUniversityApiUrl;
 
-  /// โทเค็นยืนยันตัวตนหลังเข้าสู่ระบบ (JWT สำหรับ Express API หรือ x-session-token สำหรับ Supabase RLS)
+  /// JWT Access Token ที่ได้รับหลังเข้าสู่ระบบผ่าน /api/rpc/sp_authenticate_user
   static String? activeAccessToken;
 
-  /// ตรวจสอบว่า Supabase Cloud มีการใส่ URL และ Key แล้วหรือยัง
-  static bool get isSupabaseConfigured =>
-      customSupabaseUrl.trim().isNotEmpty &&
-      customSupabaseAnonKey.trim().isNotEmpty;
+  /// ตรวจสอบว่ามีการกำหนด URL ของ University API Server แล้วหรือยัง
+  static bool get isConfigured => customUniversityApiUrl.trim().isNotEmpty;
 
-  /// Alias ของ isSupabaseConfigured (ใช้ร่วมกับโหมดฐานข้อมูลทั่วไป)
-  static bool get isConfigured => isSupabaseConfigured;
+  /// Base URL ปัจจุบันสำหรับเรียก REST API และ RPC (ตัดเครื่องหมาย / ท้ายออกอัตโนมัติ)
+  static String get activeRestBaseUrl =>
+      customUniversityApiUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
-  /// Alias ของ activeRestBaseUrl (ชื่อย่อสำหรับใช้ในชั้นบริการ)
+  /// Alias ของ activeRestBaseUrl
   static String get restApiUrl => activeRestBaseUrl;
 
-  /// URL ของ Supabase Cloud ปัจจุบัน
-  static String get supabaseUrl => customSupabaseUrl;
-
-  /// Base URL ปัจจุบันตามโหมดที่เลือก (ตัด /rest/v1 ซ้ำซ้อนให้อัตโนมัติหากมีการใส่มาเกิน)
-  static String get activeRestBaseUrl {
-    if (currentMode == DatabaseBackendMode.universitySqlServer) {
-      return customUniversityApiUrl.trim().replaceAll(RegExp(r'/$'), '');
-    }
-    var cleanUrl = customSupabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    cleanUrl = cleanUrl.replaceAll(RegExp(r'/rest/v1$'), '');
-    return '$cleanUrl/rest/v1';
-  }
-
-  /// Headers มาตรฐานสำหรับการเรียก API (แนบ JWT Bearer หรือ x-session-token อัตโนมัติ)
-  static Map<String, String> get defaultHeaders {
-    if (currentMode == DatabaseBackendMode.universitySqlServer) {
-      return {
+  /// Headers มาตรฐานสำหรับการเรียก API (แนบ JWT Bearer Token อัตโนมัติ)
+  static Map<String, String> get defaultHeaders => {
         if (activeAccessToken != null && activeAccessToken!.isNotEmpty)
           'Authorization': 'Bearer $activeAccessToken',
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       };
-    }
-    return {
-      'apikey': customSupabaseAnonKey,
-      'Authorization': 'Bearer $customSupabaseAnonKey',
-      if (activeAccessToken != null && activeAccessToken!.isNotEmpty)
-        'x-session-token': activeAccessToken!,
-      'Content-Type': 'application/json',
-      'Prefer': 'return=representation',
-    };
-  }
 
   // ---------------------------------------------------------------------------
   // รายชื่อตารางหลัก (Tables) ทั้ง 23 ตารางในฐานข้อมูล

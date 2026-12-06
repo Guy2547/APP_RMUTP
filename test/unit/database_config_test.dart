@@ -38,24 +38,33 @@ void main() {
     });
   });
 
-  group('DatabaseConfig configuration', () {
-    test('isConfigured เป็น false เมื่อยังไม่มี SUPABASE_ANON_KEY', () {
+  group('DatabaseConfig configuration (Docker Single-DB)', () {
+    tearDown(() {
+      DatabaseConfig.customUniversityApiUrl = DatabaseConfig.envUniversityApiUrl;
+      DatabaseConfig.activeAccessToken = null;
+    });
+
+    test('isConfigured เป็น true เมื่อมี UNIVERSITY_API_URL และ false เมื่อค่าว่าง', () {
+      expect(DatabaseConfig.isConfigured, isTrue);
+
+      DatabaseConfig.customUniversityApiUrl = '   ';
       expect(DatabaseConfig.isConfigured, isFalse);
     });
 
-    test('defaultHeaders มี header ที่จำเป็นครบถ้วน', () {
-      final headers = DatabaseConfig.defaultHeaders;
-      expect(headers.containsKey('apikey'), isTrue);
-      expect(headers.containsKey('Authorization'), isTrue);
-      expect(headers.containsKey('Content-Type'), isTrue);
-      expect(headers.containsKey('Prefer'), isTrue);
-      expect(headers['Content-Type'], 'application/json');
-      expect(headers['Prefer'], 'return=representation');
+    test('defaultHeaders มี Content-Type/Accept และแนบ Bearer JWT เมื่อล็อกอิน', () {
+      final guestHeaders = DatabaseConfig.defaultHeaders;
+      expect(guestHeaders['Content-Type'], 'application/json');
+      expect(guestHeaders['Accept'], 'application/json');
+      expect(guestHeaders.containsKey('Authorization'), isFalse);
+
+      DatabaseConfig.activeAccessToken = 'test-jwt-token';
+      final authHeaders = DatabaseConfig.defaultHeaders;
+      expect(authHeaders['Authorization'], 'Bearer test-jwt-token');
     });
 
-    test('restApiUrl สร้างจาก supabaseUrl ต่อท้าย /rest/v1', () {
-      expect(DatabaseConfig.restApiUrl,
-          '${DatabaseConfig.supabaseUrl}/rest/v1');
+    test('restApiUrl ตัดเครื่องหมาย / ท้าย URL ออกอัตโนมัติ', () {
+      DatabaseConfig.customUniversityApiUrl = 'http://localhost:4000/api///';
+      expect(DatabaseConfig.restApiUrl, 'http://localhost:4000/api');
     });
   });
 }
