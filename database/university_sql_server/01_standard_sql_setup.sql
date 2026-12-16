@@ -795,12 +795,14 @@ BEGIN
         t.teacher_id AS tid,
         CAST(
             CASE
+                WHEN u.role = 'admin' THEN 'ผู้ดูแลระบบ (แผนก IT)'
                 WHEN u.role = 'teacher' THEN COALESCE(t.academic_rank || t.first_name_th || ' ' || t.last_name_th, u.email)
                 ELSE COALESCE(s.prefix_th || s.first_name_th || ' ' || s.last_name_th, u.email)
             END AS VARCHAR
         ) AS dname,
         CAST(
             CASE
+                WHEN u.role = 'admin' THEN 'IT Administrator • ศูนย์เทคโนโลยีสารสนเทศ มทร.พระนคร'
                 WHEN u.role = 'teacher' THEN COALESCE(t.teacher_id || ' • ภาควิชา' || td.name_th, 'อาจารย์')
                 ELSE COALESCE(s.student_id || ' • ' || sd.name_th || ' ปี ' || s.year_level, 'นักศึกษา')
             END AS VARCHAR
@@ -1471,9 +1473,10 @@ VALUES
     ('33333333-3333-3333-3333-333333333302', 'สัมภาษณ์สหกิจ', '5 ต.ค.', 'coop', '2026-10-05', '2026-10-05', 'สัมภาษณ์นักศึกษาสหกิจศึกษา ณ ศูนย์สหกิจศึกษาและพัฒนาอาชีพ'),
     ('33333333-3333-3333-3333-333333333302', 'สอบกลางภาค', '13–17 ต.ค.', 'exam', '2026-10-13', '2026-10-17', 'สัปดาห์การสอบกลางภาคเรียนที่ 1 ปีการศึกษา 2569');
 
--- 7. บัญชีผู้ใช้ (Users - รหัสผ่านทุกคนคือ password123 เข้ารหัสด้วย bcrypt Salt Rounds = 10)
+-- 7. บัญชีผู้ใช้ (Users - รหัสผ่านทุกคนคือ password123 เข้ารหัสด้วย bcrypt)
 INSERT INTO public.users (id, email, password_hash, role, preferred_language, notification_enabled)
 VALUES
+    ('44444444-4444-4444-4444-444444444400', 'it.admin@rmutp.ac.th', crypt('password123', gen_salt('bf', 12)), 'admin', 'th', TRUE),
     ('44444444-4444-4444-4444-444444444401', 'surachai.w@rmutp.ac.th', crypt('password123', gen_salt('bf', 10)), 'teacher', 'th', TRUE),
     ('44444444-4444-4444-4444-444444444402', 'naphat.c@rmutp.ac.th', crypt('password123', gen_salt('bf', 10)), 'teacher', 'th', TRUE),
     ('44444444-4444-4444-4444-444444444403', 'kittipong.t@rmutp.ac.th', crypt('password123', gen_salt('bf', 10)), 'teacher', 'th', TRUE),
@@ -1692,6 +1695,122 @@ VALUES
     ('44444444-4444-4444-4444-444444444411', '650602001', 'ทุนคณะวิศวฯ ปิดรับ 30 ก.ย.', 'คุณสมบัติผ่าน กดสมัครได้เลย', '#F6DC04', FALSE),
     ('44444444-4444-4444-4444-444444444411', '650602001', 'เลื่อนห้อง ENGCE305 → Lab 1502', 'จาก อ.นภัส เมื่อ 1 ชม.ก่อน', '#652D91', FALSE),
     ('44444444-4444-4444-4444-444444444412', '650602002', 'HW6 ใกล้ครบกำหนด', 'ENGCE302 — ส่งใน 2 วัน (23 ก.ย. 23:59)', '#F44336', FALSE);
+
+-- =============================================================================
+-- ส่วนที่ 5: บังคับใช้หลัก Least Privilege สำหรับบทบาทแอป (rmutp_app_user)
+-- =============================================================================
+-- บัญชี rmutp_app_user ใช้เฉพาะสำหรับ Express API Middleware (Non-Superuser)
+-- รหัสผ่านถูกกำหนดแบบ Dynamic จาก Environment Variable ใน 02_init_app_role_password.sh
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rmutp_app_user') THEN
+        CREATE ROLE rmutp_app_user WITH
+            LOGIN
+            NOSUPERUSER
+            NOCREATEDB
+            NOCREATEROLE
+            NOINHERIT
+            NOREPLICATION;
+    ELSE
+        ALTER ROLE rmutp_app_user WITH
+            LOGIN
+            NOSUPERUSER
+            NOCREATEDB
+            NOCREATEROLE
+            NOINHERIT
+            NOREPLICATION;
+    END IF;
+END
+$$;
+
+-- ป้องกันการสร้าง/แก้ DDL บน schema public (อนุญาตเฉพาะ USAGE)
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM rmutp_app_user;
+GRANT USAGE ON SCHEMA public TO rmutp_app_user;
+
+-- ล้างสิทธิ์เดิมทั้งหมดก่อนกำหนดสิทธิ์แบบเฉพาะเจาะจง (Least Privilege)
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM rmutp_app_user;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM rmutp_app_user;
+
+-- สิทธิ์อ่านอย่างเดียวสำหรับตารางอ้างอิงและตารางฐานของ Views
+GRANT SELECT ON TABLE
+    public.faculties,
+    public.departments,
+    public.academic_terms,
+    public.academic_calendar_events,
+    public.teachers,
+    public.subjects,
+    public.course_sections,
+    public.course_materials,
+    public.assignments,
+    public.attendance_records,
+    public.tuition_invoices,
+    public.payment_receipts
+TO rmutp_app_user;
+
+-- Column-Level SELECT บน public.users (ห้ามอ่าน password_hash โดยเด็ดขาด)
+GRANT SELECT (
+    id, email, role, preferred_language, notification_enabled,
+    is_active, last_login_at, created_at, updated_at
+) ON TABLE public.users TO rmutp_app_user;
+
+-- Column-Level SELECT บน public.students (ห้ามอ่าน citizen_id ดิบตามหลัก PDPA)
+GRANT SELECT (
+    student_id, user_id, prefix_th, first_name_th, last_name_th,
+    first_name_en, last_name_en, birth_date, gender, blood_group,
+    face_photo_url, student_card_url, faculty_id, department_id,
+    curriculum_id, advisor_id, enrollment_year, year_level,
+    education_status, gpax, current_term_gpa, earned_credits,
+    phone, personal_email, line_id, current_address, permanent_address,
+    subdistrict, district, province, postal_code,
+    emergency_contact_name, emergency_contact_relation, emergency_contact_phone,
+    created_at, updated_at
+) ON TABLE public.students TO rmutp_app_user;
+
+-- สิทธิ์เขียนเฉพาะตารางที่ Express API ใช้งานจริง
+GRANT SELECT, INSERT ON TABLE public.news_announcements TO rmutp_app_user;
+GRANT SELECT, UPDATE ON TABLE public.enrollments TO rmutp_app_user;
+GRANT SELECT, UPDATE ON TABLE public.attendance_sessions TO rmutp_app_user;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.service_requests TO rmutp_app_user;
+GRANT SELECT, UPDATE ON TABLE public.notifications TO rmutp_app_user;
+GRANT SELECT, DELETE ON TABLE public.user_sessions TO rmutp_app_user;
+
+-- Append-Only Audit Trail: อนุญาตเฉพาะ SELECT และ INSERT (ห้าม UPDATE / DELETE / TRUNCATE)
+GRANT SELECT, INSERT ON TABLE public.audit_logs TO rmutp_app_user;
+
+-- สิทธิ์ SELECT บน 6 Views (WITH (security_invoker = true))
+GRANT SELECT ON TABLE
+    public.v_student_profiles,
+    public.v_student_timetable,
+    public.v_teacher_timetable,
+    public.v_teacher_grade_sheet,
+    public.v_student_grades,
+    public.v_student_financial_records
+TO rmutp_app_user;
+
+-- ล็อกสิทธิ์ EXECUTE บน Stored Functions/RPCs (ห้าม PUBLIC เรียกใช้โดยตรง)
+REVOKE ALL ON FUNCTION public.sp_authenticate_user(TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sp_request_password_reset(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sp_reset_password(TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sp_check_in_attendance(UUID, VARCHAR, VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sp_submit_assignment(UUID, VARCHAR, VARCHAR, INT, VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sp_submit_section_grades(VARCHAR, VARCHAR, JSONB, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_get_masked_citizen_id(VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_mask_citizen_id(VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_current_actor_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_current_actor_role() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_current_student_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.fn_current_teacher_id() FROM PUBLIC;
+
+-- มอบสิทธิ์ EXECUTE เฉพาะ RPCs ที่ Express API เรียกใช้ และฟังก์ชันจำเป็นของ Views/Defaults
+GRANT EXECUTE ON FUNCTION public.sp_authenticate_user(TEXT, TEXT) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.sp_request_password_reset(TEXT) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.sp_reset_password(TEXT, TEXT) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.sp_check_in_attendance(UUID, VARCHAR, VARCHAR) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.sp_submit_assignment(UUID, VARCHAR, VARCHAR, INT, VARCHAR) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.sp_submit_section_grades(VARCHAR, VARCHAR, JSONB, BOOLEAN) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.fn_get_masked_citizen_id(VARCHAR) TO rmutp_app_user;
+GRANT EXECUTE ON FUNCTION public.uuid_generate_v4() TO rmutp_app_user;
 
 -- =============================================================================
 -- เสร็จสิ้นการติดตั้งฐานข้อมูลระบบมหาวิทยาลัย (Pure PostgreSQL 15 - Hardened)
