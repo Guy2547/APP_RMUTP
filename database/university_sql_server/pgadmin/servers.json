@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "RMUTP University PostgreSQL (IT Admin)",
+      "Group": "RMUTP IT Administration",
+      "Host": "university-db",
+      "Port": 5432,
+      "MaintenanceDB": "rmutp_university_db",
+      "Username": "postgres",
+      "SSLMode": "prefer"
+    }
+  }
+}

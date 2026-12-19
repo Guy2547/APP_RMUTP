@@ -27,6 +27,10 @@ if (IS_PROD) {
   if (!process.env.PGPASSWORD) {
     throw new Error('FATAL: PGPASSWORD must be set in production');
   }
+  const pgUser = (process.env.PGUSER || 'rmutp_app_user').trim();
+  if (pgUser === 'postgres') {
+    throw new Error('FATAL: PGUSER must not be postgres superuser in production');
+  }
 }
 
 class ValidationError extends Error {
@@ -96,8 +100,8 @@ const pool = new Pool({
   host: process.env.PGHOST || 'localhost',
   port: Number.parseInt(process.env.PGPORT || '5432', 10),
   database: process.env.PGDATABASE || 'rmutp_university_db',
-  user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD ?? (IS_PROD ? undefined : 'postgres'),
+  user: process.env.PGUSER || 'rmutp_app_user',
+  password: process.env.PGPASSWORD ?? (IS_PROD ? undefined : 'rmutp_app_dev_password'),
   max: 20,
   idleTimeoutMillis: 30000,
 });
@@ -413,7 +417,7 @@ const RESOURCE_CONFIG = Object.freeze({
   audit_logs: {
     table: 'public.audit_logs',
     columns: ['id', 'actor_id', 'actor_role', 'action', 'target_table', 'target_record_id', 'old_data', 'new_data', 'created_at'],
-    readRoles: ['teacher', 'admin'],
+    readRoles: ['admin'],
   },
 });
 
