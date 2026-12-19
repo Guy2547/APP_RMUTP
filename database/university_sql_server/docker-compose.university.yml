@@ -1,12 +1,16 @@
 # =============================================================================
 # RMUTP University SQL Server & Node.js Express Middleware (Docker Single-DB)
-# รัน PostgreSQL 15 + Express JWT REST API ครบจบในชุดเดียว
+# รัน PostgreSQL 15 + Express JWT REST API (+ pgAdmin 4 เฉพาะโหมดแผนก IT)
 # =============================================================================
-# วิธีรัน:
-#   docker compose -f database/university_sql_server/docker-compose.university.yml up -d --build
-# วิธีรีเซ็ตข้อมูลทดสอบใหม่ทั้งหมด:
-#   docker compose -f database/university_sql_server/docker-compose.university.yml down -v
-#   docker compose -f database/university_sql_server/docker-compose.university.yml up -d --build
+# 1. โหมดมาตรฐาน (นักพัฒนา / ทดสอบแอป Flutter — เปิดเฉพาะ DB + Express API):
+#    docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env up -d --build
+#
+# 2. โหมดแผนก IT (เปิดเพิ่ม pgAdmin 4 ที่ http://127.0.0.1:5050):
+#    docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env --profile it-admin up -d --build
+#
+# 3. วิธีรีเซ็ตข้อมูลทดสอบใหม่ทั้งหมด:
+#    docker-compose -f database/university_sql_server/docker-compose.university.yml --profile it-admin down -v
+#    docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env up -d --build
 # =============================================================================
 
 name: rmutp-university-sql
@@ -17,14 +21,17 @@ services:
     image: postgres:15-alpine
     restart: unless-stopped
     ports:
-      - "54325:5432"
+      - "127.0.0.1:54325:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rmutp_university_db}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      APP_DB_USER: ${APP_DB_USER:-rmutp_app_user}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-rmutp_app_dev_password}
     volumes:
       - rmutp_university_sql_data:/var/lib/postgresql/data
       - ./01_standard_sql_setup.sql:/docker-entrypoint-initdb.d/01_standard_sql_setup.sql:ro
+      - ./02_init_app_role_password.sh:/docker-entrypoint-initdb.d/02_init_app_role_password.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rmutp_university_db}"]
       interval: 5s
@@ -47,11 +54,31 @@ services:
       PGHOST: university-db
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-rmutp_university_db}
-      PGUSER: ${POSTGRES_USER:-postgres}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      PGUSER: ${APP_DB_USER:-rmutp_app_user}
+      PGPASSWORD: ${APP_DB_PASSWORD:-rmutp_app_dev_password}
       JWT_SECRET: ${JWT_SECRET:-rmutp-university-docker-jwt-secret-change-in-prod}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+
+  university-pgadmin:
+    container_name: rmutp-university-pgadmin
+    image: dpage/pgadmin4:8.14
+    profiles: ["it-admin"]
+    restart: unless-stopped
+    depends_on:
+      university-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-it.admin@rmutp.ac.th}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-change-me-it-admin-only}
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+    volumes:
+      - rmutp_pgadmin_data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
 
 volumes:
   rmutp_university_sql_data:
     name: rmutp_university_sql_data
+  rmutp_pgadmin_data:
+    name: rmutp_pgadmin_data
