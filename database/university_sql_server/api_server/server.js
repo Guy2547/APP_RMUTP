@@ -94,7 +94,7 @@ app.use(generalLimiter);
 // -----------------------------------------------------------------------------
 const pool = new Pool({
   host: process.env.PGHOST || 'localhost',
-  port: Number.parseInt(process.env.PGPORT || '54325', 10),
+  port: Number.parseInt(process.env.PGPORT || '5432', 10),
   database: process.env.PGDATABASE || 'rmutp_university_db',
   user: process.env.PGUSER || 'postgres',
   password: process.env.PGPASSWORD ?? (IS_PROD ? undefined : 'postgres'),
@@ -437,6 +437,28 @@ app.get('/api/health', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Root endpoint — คำแนะนำการใช้งาน API
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'RMUTP University Express API',
+    version: '1.0.0',
+    endpoints: {
+      health: 'GET /api/health',
+      auth: {
+        login: 'POST /api/auth/login',
+        logout: 'POST /api/auth/logout',
+        requestPasswordReset: 'POST /api/auth/request-password-reset',
+        resetPassword: 'POST /api/auth/reset-password',
+      },
+      resources: 'GET /api/:resource (requires JWT authentication)',
+      attendance: 'POST /api/attendance/check-in (requires JWT, student role)',
+      assignments: 'POST /api/assignments/submit (requires JWT, student role)',
+      grades: 'POST /api/grades/submit (requires JWT, teacher/admin role)',
+    },
+  });
 });
 
 const handleLogin = async (req, res, next) => {
