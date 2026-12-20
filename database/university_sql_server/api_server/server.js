@@ -96,9 +96,12 @@ app.use(generalLimiter);
 // -----------------------------------------------------------------------------
 // 3. PostgreSQL Connection Pool (Standard On-Premise University Server)
 // -----------------------------------------------------------------------------
+// Auto-detect environment: Docker (internal network) vs Local/Production (port mapping)
+const isDocker = process.env.PGHOST === 'university-db';
+
 const pool = new Pool({
-  host: process.env.PGHOST || 'localhost',
-  port: Number.parseInt(process.env.PGPORT || '5432', 10),
+  host: process.env.PGHOST || (isDocker ? 'university-db' : 'localhost'),
+  port: Number.parseInt(process.env.PGPORT || (isDocker ? '5432' : '54325'), 10),
   database: process.env.PGDATABASE || 'rmutp_university_db',
   user: process.env.PGUSER || 'rmutp_app_user',
   password: process.env.PGPASSWORD ?? (IS_PROD ? undefined : 'rmutp_app_dev_password'),
