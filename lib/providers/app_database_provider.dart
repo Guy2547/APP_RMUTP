@@ -68,7 +68,17 @@ class AppDatabaseProvider extends ChangeNotifier {
     lastError = null;
     notifyListeners();
 
-    final session = await DatabaseService.authenticateUser(email, password);
+    final AuthenticatedUserSession? session;
+    try {
+      session = await DatabaseService.authenticateUser(email, password);
+    } on AuthFailure catch (e) {
+      // ปัญหาเชื่อมต่อ/เซิร์ฟเวอร์/rate limit — แสดงข้อความตรงสาเหตุ
+      // ไม่ใช่ "รหัสผ่านไม่ถูกต้อง" เพื่อบังคับให้ผู้ใช้ตรวจสอบ creds ที่ถูกอยู่แล้ว
+      isLoading = false;
+      lastError = e.message;
+      notifyListeners();
+      return null;
+    }
     if (session == null) {
       isLoading = false;
       lastError = 'อีเมลมหาวิทยาลัย หรือ รหัสผ่านไม่ถูกต้อง';

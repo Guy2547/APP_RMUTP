@@ -14,7 +14,7 @@ RMUTP Campus App — UI Prototype (Android + iOS + Web)
    ```powershell
    copy .env.example .env
    ```
-   *(ค่าเริ่มต้นใน `.env`: `UNIVERSITY_API_URL=http://localhost:4000/api` — หากทดสอบบน **Android Emulator** ให้ใช้ `http://10.0.2.2:4000/api` หรือบน **มือถือจริง/เครื่องเพื่อนในวง LAN** ให้ใช้ `http://<IP_เครื่องโฮสต์>:4000/api`)*
+   *(ค่าเริ่มต้นใน `.env`: `UNIVERSITY_API_URL=http://localhost:4000/api` — **ตั้งแต่ 20 ธ.ค. 2026 แอปแปลง host ให้อัตโนมัติบน Android Emulator** (`localhost` → `10.0.2.2`) ไม่ต้องแก้ `.env` вручную ส่วนบน **มือถือจริง/เครื่องเพื่อนในวง LAN** ยังต้องใช้ `http://<IP_เครื่องโฮสต์>:4000/api`)*
 2. **เปิดฐานข้อมูล PostgreSQL 15 + Express API ด้วย Docker:**
    - **โหมดมาตรฐาน (สำหรับนักพัฒนา / ทดสอบแอป Flutter — เปิดเฉพาะ DB + API):**
      ```powershell
@@ -128,7 +128,7 @@ flutter build web
 | การทดสอบ | ผล |
 |-----------|-----|
 | `flutter analyze` | ✅ ผ่าน (ไม่มี error, ไม่มี warning เหลือแค่ info ที่ไม่บล็อก build) |
-| `flutter test` | ✅ ผ่าน **98 tests** (รวมเทส theme ทุกหน้า) |
+| `flutter test` | ✅ ผ่าน **113 tests** (รวมเทส theme ทุกหน้า + emulator URL mapping) |
 | `flutter build web` | ✅ สำเร็จ สร้างไฟล์ที่ `build/web` แล้ว |
 | `flutter run -d edge` | ✅ รันบน Edge browser สำเร็จ แอปเปิดหน้า login ใช้งานได้ |
 
@@ -351,6 +351,62 @@ flutter build web
 - `flutter analyze` → **No issues found!**
 - `flutter test` → **98 tests passed!**
 - `google_fonts` ยังล็อกที่ **8.2.1** (ห้าม upgrade เป็น 9.x)
+
+## 🆕 รอบ work ล่าสุด (20 ธ.ค. 2026): แก้ล็อกอินไม่ผ่านบน Android Emulator
+
+> **วันที่แก้ไข:** 20 ธันวาคม 2026 (2026-12-20)
+
+### อาการ
+- ล็อกอินบน Android Emulator (XL API 37.2) ไม่ผ่านขึ้น "อีเมลมหาวิทยาลัย หรือ รหัสผ่านไม่ถูกต้อง" เสมอ
+- ดูจากภาพก่อนหน้า Docker containers (backend พอร์ต 4000, Postgres, pgAdmin) ดูเหมือนรันอยู่ปกติ
+- credentials ถูกต้องตลอด: `password123` (11 ตัวอักษร = จุด 11 จุดในภาพ), seed user `s650602001@rmutp.ac.th` มีอยู่จริง, bcrypt hash ตรง
+
+### สาเหตุจริง (3 ชั้นซ้อนกัน)
+| # | สาเหตุ | รายละเอียด |
+|---|--------|-----------|
+| 1 | **Docker containers ตายอยู่จริง** | ทั้ง 3 ตัว (`rmutp-university-express-api`, `rmutp-university-postgres`, `rmutp-university-pgadmin`) เป็น `Exited (0)` ตั้งแต่ ~19 ชม.ก่อน (จากรีบูตเครื่อง/ปิด Docker Desktop) — แอปไม่มี backend ให้เรียกตั้งแต่แรก |
+| 2 | **Emulator เรียกผิด host** | `.env` ตั้ง `UNIVERSITY_API_URL=http://localhost:4000/api` แต่บน Android emulator `localhost` = **ตัว emulator เอง** ไม่ใช่เครื่อง host ที่รัน Docker — ต้องใช้ `10.0.2.2:4000` |
+| 3 | **Android บล็อก HTTP plain text** | Android 9+ (API 28+) บล็อก `http://` (cleartext) โดยค่าเริ่มต้น แต่ manifest ไม่มีการ opt-in (emulator เป็น API 37) — ต่อให้แก้ URL ถูกแล้วยังโดนบล็อก (`SocketException: Cleartext HTTP traffic not permitted`) |
+
+**ทำไมหาสาเหตุยาก:** `database_service.dart` เดิมทำ `catch (_)` กลืน**ทุก** exception (connection refused / cleartext block / timeout) แล้วคืน `null` เหมือนกันหมด → UI จึงขึ้น "รหัสผ่านไม่ถูกต้อง" เสมอแม้ปัญหาจริงคือการเชื่อมต่อ
+
+### การแก้ไข (4 ไฟล์ + เทสต์)
+| ไฟล์ | สิ่งที่แก้ |
+|------|-----------|
+| `lib/services/database_config.dart` | เพิ่ม `applyEmulatorHostMapping()` (pure function เทสต์ได้) + `isAndroidPlatform()` — บน Android แปลง host `localhost`/`127.0.0.1` → `10.0.2.2` อัตโนมัติใน `activeRestBaseUrl` (ไม่แตะ LAN IP / HTTPS tunnel / แพลตฟอร์มอื่น; ใช้ `flutter/foundation` แทน `dart:io` เพื่อไม่พัง build web) — **ไม่ต้องแก้ `.env`** |
+| `android/app/src/debug/AndroidManifest.xml` + `profile/AndroidManifest.xml` | เพิ่ม `android:usesCleartextTraffic="true"` เฉพาะ debug/profile (release build ยังบล็อก cleartext ตามปกติ) |
+| `lib/services/database_service.dart` | เพิ่ม exception `AuthFailure` — `authenticateUser` ไม่กลืน network error อีก: แยก 401/403 (credentials ผิดจริง → `null`), 429 (rate limit), อื่น ๆ + connection refused/timeout (→ โยน `AuthFailure`) |
+| `lib/providers/app_database_provider.dart` | จับ `AuthFailure` แล้วตั้ง `lastError` ตรงสาเหตุ เช่น *"เชื่อมต่อ University API ไม่สำเร็จ — ตรวจสอบว่า Docker (พอร์ต 4000) กำลังรันอยู่..."* แทนข้อความ password ผิดเสมอ |
+| `test/unit/database_config_test.dart` | +8 เทสต์: localhost→10.0.2.2, 127.0.0.1, ไม่มี port, LAN IP ไม่แตะ, tunnel ไม่แตะ, URL พังไม่ throw, แยก branch ตาม platform (ใช้ `debugDefaultTargetPlatformOverride` เพราะ `flutter_test` ดีฟอลต์เป็น android) |
+
+### ผลการตรวจสอบ (รอบนี้)
+- `POST /api/auth/login` ผ่าน curl → ได้ `access_token` + ข้อมูลนักศึกษา (พิสูจน์ว่า Docker + DB seed + bcrypt hash ถูกต้อง)
+- `flutter analyze` → **No issues found**
+- `flutter test` → **113/113 ผ่าน**
+- `flutter build apk --debug` → สำเร็จ; merged manifest มี `android:usesCleartextTraffic="true"` ยืนยันแล้ว
+
+### วิธีรัน (หลังแก้ครั้งนี้)
+1. **เปิด Docker containers** (ข้อมูลเดิมยังอยู่ใน volume `rmutp_university_sql_data` — ไม่ต้อง seed ใหม่):
+   ```powershell
+   docker-compose -f database/university_sql_server/docker-compose.university.yml --env-file .env --profile it-admin up -d
+   ```
+2. **ตรวจว่า backend มาถึงก่อนเปิดแอป:**
+   ```powershell
+   curl.exe http://localhost:4000/api/health   # ต้องได้ status: ok
+   .\test-login.bat                             # ต้องได้ access_token กลับมา
+   ```
+3. **รันแอป** — บน Android emulator ไม่ต้องแตะ `.env` (โค้ดแปลงเป็น `10.0.2.2` ให้อัตโนมัติ):
+   ```powershell
+   flutter run --dart-define-from-file=.env
+   ```
+   *(หรือกด Run/F5 ใน Android Studio / VS Code — ⚠️ รอบแรกหลังแก้ manifest ต้องเป็น **rebuild เต็ม** hot reload ใช้ไม่ได้)*
+4. **ล็อกอิน:** `s650602001@rmutp.ac.th` / `password123` (หรือกรอกแค่ `650602001` — `normalizeLoginIdentifier()` แปลงให้อัตโนมัติ)
+
+### หมายเหตุสำคัญ
+- **ถ้ารีบูตเครื่องแล้วล็อกอินพังซ้ำ** ให้เช็ก `docker ps` ก่อนเสมอ — containers อาจไม่กลับมาเอง; ขึ้นใหม่ด้วยคำสั่งข้อ 1
+- **Rate limit:** `express-rate-limit` บน login = 10 ครั้ง/15 นาที — ถ้าลองหลายรอบเกินจะเจอ HTTP 429 ซึ่งตอนนี้แอปแสดงข้อความแยกจาก password ผิดแล้ว
+- **รีเซ็ตข้อมูลทดสอบ:** `docker-compose ... --profile it-admin down -v` แล้ว `up -d` ใหม่ (init script จะรันเฉพาะครั้งแรกที่ volume ว่าง)
+- **ถ้ายังเข้าไม่ได้บน emulator:** ข้อความ error ใหม่จะบอกสาเหตุตรง (เชื่อมต่อไม่ได้ / rate limit / server error / password ผิด) — เช็กเพิ่มได้: Docker รันอยู่, `curl http://localhost:4000/api/health` ตอบ, emulator เปิดอยู่ (`adb devices`)
 
 ## เอกสารอ้างอิง
 

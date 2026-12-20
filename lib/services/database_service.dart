@@ -12,6 +12,16 @@ import '../models/request_item.dart';
 import '../models/subject.dart';
 import 'database_config.dart';
 
+/// ข้อผิดพลาดการเข้าสู่ระบบที่แยกแยะสาเหตุได้ — เพื่อให้หน้าจอแสดงข้อความตรงปัญหา
+/// (เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ / rate limit / เซิร์ฟเวอร์ผิด) แทนที่จะขึ้น
+/// "อีเมลหรือรหัสผ่านไม่ถูกต้อง" เสมอแม้ปัญหาจริงคือการเชื่อมต่อ
+class AuthFailure implements Exception {
+  AuthFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// โมเดลข้อมูลผู้ใช้งานที่เข้าสู่ระบบสำเร็จ
 class AuthenticatedUserSession {
   final String email;
@@ -278,6 +288,13 @@ class DatabaseService {
   // ---------------------------------------------------------------------------
   // 1. ระบบตรวจสอบการเข้าสู่ระบบ และรีเซ็ตรหัสผ่าน
   // ---------------------------------------------------------------------------
+  /// ตรวจสอบตัวตนกับ Express API (`/rpc/sp_authenticate_user`)
+  ///
+  /// ผลลัพธ์:
+  /// - คืน [AuthenticatedUserSession] เมื่อสำเร็จ
+  /// - คืน `null` เมื่อ credentials ผิดจริง (HTTP 401/403 หรือไม่มีแถวคืนกลับ)
+  /// - โยน [AuthFailure] เมื่อเป็นปัญหาเชื่อมต่อ/เซิร์ฟเวอร์/rate limit
+  ///   เพื่อให้ provider แสดงข้อความตรงสาเหตุ แทนที่จะขึ้น "รหัสผ่านไม่ถูกต้อง" เสมอ
   static Future<AuthenticatedUserSession?> authenticateUser(
     String email,
     String password,
@@ -285,61 +302,78 @@ class DatabaseService {
     final cleanEmail = email.trim().toLowerCase();
     await clearSession();
 
-    if (canCallRemoteApi) {
-      try {
-        final uri = Uri.parse(
-          '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_authenticate_user',
-        );
-        final res = await http
-            .post(
-              uri,
-              headers: DatabaseConfig.defaultHeaders,
-              body: jsonEncode({
-                'p_email': cleanEmail,
-                'p_password': password,
-              }),
-            )
-            .timeout(_timeout);
-
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          final List<dynamic> data = jsonDecode(res.body);
-          if (data.isEmpty) return null;
-          final row = data.first as Map<String, dynamic>;
-
-          final token =
-              row['access_token']?.toString() ?? row['session_token']?.toString();
-          if (token != null && token.isNotEmpty) {
-            DatabaseConfig.activeAccessToken = token;
-            try {
-              await _storage.write(key: _tokenKey, value: token);
-            } catch (_) {}
-          }
-
-          return AuthenticatedUserSession(
-            email: row['email']?.toString() ?? cleanEmail,
-            role: row['role']?.toString() ?? 'student',
-            studentId: row['student_id']?.toString(),
-            teacherId: row['teacher_id']?.toString(),
-            displayName: row['display_name']?.toString() ?? cleanEmail,
-            subtitleInfo: row['subtitle_info']?.toString() ?? '',
-            gpax: double.tryParse(row['gpax']?.toString() ?? '') ?? 0.0,
-            currentTermGpa:
-                double.tryParse(row['current_term_gpa']?.toString() ?? '') ??
-                    0.0,
-            earnedCredits:
-                int.tryParse(row['earned_credits']?.toString() ?? '') ?? 0,
-            totalCreditsRequired:
-                int.tryParse(row['total_credits_required']?.toString() ?? '') ??
-                    0,
-          );
-        }
-        if (res.statusCode == 401 || res.statusCode == 403) {
-          return null;
-        }
-      } catch (_) {}
+    if (!canCallRemoteApi) {
+      throw AuthFailure('ยังไม่ได้ตั้งค่า University API URL (UNIVERSITY_API_URL)');
     }
 
-    return null;
+    try {
+      final uri = Uri.parse(
+        '${DatabaseConfig.activeRestBaseUrl}/rpc/sp_authenticate_user',
+      );
+      final res = await http
+          .post(
+            uri,
+            headers: DatabaseConfig.defaultHeaders,
+            body: jsonEncode({
+              'p_email': cleanEmail,
+              'p_password': password,
+            }),
+          )
+          .timeout(_timeout);
+
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final List<dynamic> data = jsonDecode(res.body);
+        if (data.isEmpty) return null;
+        final row = data.first as Map<String, dynamic>;
+
+        final token =
+            row['access_token']?.toString() ?? row['session_token']?.toString();
+        if (token != null && token.isNotEmpty) {
+          DatabaseConfig.activeAccessToken = token;
+          try {
+            await _storage.write(key: _tokenKey, value: token);
+          } catch (_) {}
+        }
+
+        return AuthenticatedUserSession(
+          email: row['email']?.toString() ?? cleanEmail,
+          role: row['role']?.toString() ?? 'student',
+          studentId: row['student_id']?.toString(),
+          teacherId: row['teacher_id']?.toString(),
+          displayName: row['display_name']?.toString() ?? cleanEmail,
+          subtitleInfo: row['subtitle_info']?.toString() ?? '',
+          gpax: double.tryParse(row['gpax']?.toString() ?? '') ?? 0.0,
+          currentTermGpa:
+              double.tryParse(row['current_term_gpa']?.toString() ?? '') ??
+                  0.0,
+          earnedCredits:
+              int.tryParse(row['earned_credits']?.toString() ?? '') ?? 0,
+          totalCreditsRequired:
+              int.tryParse(row['total_credits_required']?.toString() ?? '') ??
+                  0,
+        );
+      }
+
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        return null; // credentials ผิดจริง
+      }
+      if (res.statusCode == 429) {
+        throw AuthFailure(
+          'มีการพยายามเข้าสู่ระบบหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่',
+        );
+      }
+      throw AuthFailure(
+        'เซิร์ฟเวอร์ตอบกลับผิดพลาด (HTTP ${res.statusCode}) กรุณาลองใหม่อีกครั้ง',
+      );
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      // connection refused / timeout / cleartext ถูกบล็อก ฯลฯ — ไม่ใช่เรื่อง credentials
+      throw AuthFailure(
+        'เชื่อมต่อ University API ไม่สำเร็จ — ตรวจสอบว่า Docker (พอร์ต 4000) '
+        'กำลังรันอยู่ และใช้ http://10.0.2.2:4000/api บน Android Emulator',
+      );
+    }
   }
 
   /// ส่งคำขอรีเซ็ตรหัสผ่านไปยัง `/rpc/sp_request_password_reset`

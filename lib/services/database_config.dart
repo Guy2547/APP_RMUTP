@@ -4,6 +4,9 @@
 //   University PostgreSQL 15 Server + Node.js/Express JWT REST API (Docker Port 4000)
 // =============================================================================
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
 class DatabaseConfig {
   /// URL ของ Node.js + Express REST API Middleware (ดึงจาก --dart-define-from-file=.env)
   static const String envUniversityApiUrl = String.fromEnvironment(
@@ -21,8 +24,28 @@ class DatabaseConfig {
   static bool get isConfigured => customUniversityApiUrl.trim().isNotEmpty;
 
   /// Base URL ปัจจุบันสำหรับเรียก REST API และ RPC (ตัดเครื่องหมาย / ท้ายออกอัตโนมัติ)
-  static String get activeRestBaseUrl =>
-      customUniversityApiUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  ///
+  /// บน Android (Emulator/เครื่องจริง) จะแปลง host `localhost`/`127.0.0.1`
+  /// เป็น `10.0.2.2` ให้อัตโนมัติ เพราะบน Emulator `localhost` คือตัวเครื่องจำลองเอง
+  /// ไม่ใช่เครื่อง host ที่รัน Docker (ดู README/DATABASE_GUIDE.md)
+  static String get activeRestBaseUrl {
+    final trimmed = customUniversityApiUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return isAndroidPlatform ? applyEmulatorHostMapping(trimmed) : trimmed;
+  }
+
+  /// ตรวจสอบว่ากำลังรันบน Android (Emulator หรือเครื่องจริง) — ไม่ใช่ Web
+  static bool get isAndroidPlatform =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// แปลง host `localhost`/`127.0.0.1` ใน URL เป็น `10.0.2.2`
+  /// (Pure function — unit test ได้โดยไม่ต้อง mock `defaultTargetPlatform`)
+  /// ถ้า host เป็นอื่น (LAN IP, tunnel domain) หรือ parse ไม่สำเร็จ จะคืนค่าเดิม
+  static String applyEmulatorHostMapping(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    if (uri.host != 'localhost' && uri.host != '127.0.0.1') return url;
+    return uri.replace(host: '10.0.2.2').toString();
+  }
 
   /// Alias ของ activeRestBaseUrl
   static String get restApiUrl => activeRestBaseUrl;

@@ -1,7 +1,14 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rmutp_campus_app/services/database_config.dart';
 
 void main() {
+  // flutter_test ตั้งค่า defaultTargetPlatform มาเป็น android โดยค่าเริ่มต้น
+  // — ต้อง override ชัดเจนในแต่ละเทสต์เพื่อแยก branch ของ emulator mapping
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+  });
   group('DatabaseConfig table names (20 ตาราง)', () {
     test('คงที่ชื่อตารางทุกตัวถูกต้อง', () {
       expect(DatabaseConfig.tableFaculties, 'faculties');
@@ -63,8 +70,72 @@ void main() {
     });
 
     test('restApiUrl ตัดเครื่องหมาย / ท้าย URL ออกอัตโนมัติ', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       DatabaseConfig.customUniversityApiUrl = 'http://localhost:4000/api///';
       expect(DatabaseConfig.restApiUrl, 'http://localhost:4000/api');
+    });
+
+    test('activeRestBaseUrl แปลง localhost → 10.0.2.2 เมื่อรันบน Android', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      DatabaseConfig.customUniversityApiUrl = 'http://localhost:4000/api';
+      expect(DatabaseConfig.restApiUrl, 'http://10.0.2.2:4000/api');
+    });
+
+    test('activeRestBaseUrl ไม่แปลง host เมื่อรันบน Windows', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      DatabaseConfig.customUniversityApiUrl = 'http://localhost:4000/api';
+      expect(DatabaseConfig.restApiUrl, 'http://localhost:4000/api');
+    });
+  });
+
+  group('applyEmulatorHostMapping (Android Emulator → 10.0.2.2)', () {
+    test('แปลง localhost เป็น 10.0.2.2 พร้อมคง port/path', () {
+      expect(
+        DatabaseConfig.applyEmulatorHostMapping('http://localhost:4000/api'),
+        'http://10.0.2.2:4000/api',
+      );
+    });
+
+    test('แปลง 127.0.0.1 เป็น 10.0.2.2', () {
+      expect(
+        DatabaseConfig.applyEmulatorHostMapping('http://127.0.0.1:4000/api'),
+        'http://10.0.2.2:4000/api',
+      );
+    });
+
+    test('localhost ไม่มี port ยังแปลงได้', () {
+      expect(
+        DatabaseConfig.applyEmulatorHostMapping('http://localhost/api'),
+        'http://10.0.2.2/api',
+      );
+    });
+
+    test('ไม่แตะ host ที่เป็น LAN IP (มือถือจริงในวง LAN)', () {
+      const lanUrl = 'http://192.168.1.50:4000/api';
+      expect(DatabaseConfig.applyEmulatorHostMapping(lanUrl), lanUrl);
+    });
+
+    test('ไม่แตะ HTTPS tunnel domain (production)', () {
+      const tunnelUrl = 'https://abc-def.trycloudflare.com/api';
+      expect(DatabaseConfig.applyEmulatorHostMapping(tunnelUrl), tunnelUrl);
+    });
+
+    test('URL ที่ parse ไม่สำเร็จคืนค่าเดิมโดยไม่ throw', () {
+      expect(
+        DatabaseConfig.applyEmulatorHostMapping('not a url !!!'),
+        'not a url !!!',
+      );
+    });
+
+    test('isAndroidPlatform เป็นจริงเฉพาะเมื่อ target platform เป็น Android', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(DatabaseConfig.isAndroidPlatform, isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(DatabaseConfig.isAndroidPlatform, isFalse);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(DatabaseConfig.isAndroidPlatform, isFalse);
     });
   });
 }
